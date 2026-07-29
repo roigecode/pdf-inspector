@@ -386,11 +386,6 @@ export default function ObfuscateTab({
           </p>
         </div>
 
-        <div className="border-b border-(--border) px-3 py-2">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-(--text-faint)">
-            embed / self-attack feed
-          </span>
-        </div>
         <div className="min-h-0 flex-1">
           <DecompilerFeed
             items={feed}
