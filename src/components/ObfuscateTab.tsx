@@ -402,9 +402,6 @@ export default function ObfuscateTab({
             }
           />
         </div>
-        <div className="border-t border-(--border) p-2">
-          <FieldGuide />
-        </div>
           </>
         )}
       </aside>
@@ -468,7 +465,7 @@ function DonePanel({
         {steps.map((s, i) => (
           <div key={i} className="relative flex items-start gap-3 pb-3 last:pb-0">
             <span
-              className={`z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] ${outcomeColor(s.outcome)}`}
+              className={`z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-(--bg) font-mono text-[11px] ${outcomeColor(s.outcome)}`}
             >
               {i + 1}
             </span>

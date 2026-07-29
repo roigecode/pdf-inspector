@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
       // pdf.worker.mjs otherwise)
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+      "./assets/fonts/**/*",
     ],
   },
   experimental: {

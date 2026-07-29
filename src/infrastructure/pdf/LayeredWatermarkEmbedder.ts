@@ -26,6 +26,8 @@
  * or re-authoring the content, and surviving copies stay attributable".
  */
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream } from "pdf-lib";
+import { GlobalFonts } from "@napi-rs/canvas";
+import path from "node:path";
 import type { EventSink, WatermarkEmbedder } from "@/domain/watermark/ports";
 import type { ObfuscationSpec } from "@/domain/watermark/model";
 import { loadPdfjs, openDocument, createCanvas } from "./pdfjsNode";
@@ -48,6 +50,19 @@ function buildFragments(spec: ObfuscationSpec, minFragments = 8): string[] {
   return [...lines, ...chunks];
 }
 
+// Serverless runtimes ship zero system fonts — without a bundled TTF,
+// ctx.fillText() silently draws nothing (only the dot grid survived in prod).
+let fontRegistered = false;
+function ensureWatermarkFont(): void {
+  if (fontRegistered) return;
+  try {
+    GlobalFonts.registerFromPath(path.join(process.cwd(), "assets", "fonts", "DejaVuSans.ttf"), "WatermarkSans");
+    fontRegistered = true;
+  } catch {
+    /* local dev has system fonts as fallback */
+  }
+}
+
 export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
   async embed(pdf: Uint8Array, spec: ObfuscationSpec, sink: EventSink): Promise<Uint8Array> {
     return spec.profile === "raster" ? this.embedRaster(pdf, spec, sink) : this.embedVector(pdf, spec, sink);
@@ -55,6 +70,7 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
 
   // ------------------------------------------------------------- raster ----
   private async embedRaster(pdf: Uint8Array, spec: ObfuscationSpec, sink: EventSink): Promise<Uint8Array> {
+    ensureWatermarkFont();
     const pdfjs = await loadPdfjs();
     const { doc, close } = await openDocument(pdfjs, pdf);
     const out = await PDFDocument.create();
@@ -80,7 +96,7 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
         const lines = spec.lines.filter((l) => l.trim());
         if (lines.length) {
           const fontPx = 15 * scale;
-          ctx.font = `${fontPx}px sans-serif`;
+          ctx.font = `${fontPx}px ${fontRegistered ? "WatermarkSans" : "sans-serif"}`;
           ctx.textAlign = "center";
           const stepX = (200 / spec.density) * scale;
           const stepY = (180 / spec.density) * scale;
