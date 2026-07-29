@@ -12,9 +12,20 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const DESCRIPTION =
+  "A PDF watermark reverse-engineering lab — decompile, remove, re-embed.";
+
+// og/twitter images come from the opengraph-image.tsx file convention.
 export const metadata: Metadata = {
   title: "pdf-inspector",
-  description: "A PDF watermark reverse-engineering lab — decompile, remove, re-embed.",
+  description: DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "pdf-inspector",
+    title: "pdf-inspector",
+    description: DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: "pdf-inspector", description: DESCRIPTION },
 };
 
 export default function RootLayout({
