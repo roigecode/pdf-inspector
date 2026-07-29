@@ -60,7 +60,7 @@ export default function ObfuscateTab({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResultFile | null>(null);
   const [showResult, setShowResult] = useState(false);
-  const [configH, setConfigH] = useState(340);
+  const [configH, setConfigH] = useState(600);
 
   const [profile, setProfile] = useState<ObfuscationProfile>("raster");
   const [lines, setLines] = useState<string[]>(["", ""]);
@@ -233,7 +233,7 @@ export default function ObfuscateTab({
       {/* right: config + feed */}
       <VSplitter width={panelWidth} defaultWidth={panelDefaultWidth} onWidth={onPanelWidth} side="right" min={320} max={720} />
       <aside className="flex shrink-0 flex-col border-l border-(--border)" style={{ width: panelWidth }}>
-        <div className="overflow-y-auto border-b border-(--border) p-3" style={{ height: configH }}>
+        <div key={file.name} className="overflow-y-auto border-b border-(--border) p-3" style={{ height: configH }}>
           <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-(--text-faint)">
             watermark profile
           </p>
@@ -349,7 +349,7 @@ export default function ObfuscateTab({
           </div>
         </div>
 
-        <HSplitter height={configH} defaultHeight={340} onHeight={setConfigH} anchor="above" min={180} max={720} />
+        <HSplitter height={configH} defaultHeight={600} onHeight={setConfigH} anchor="above" min={180} max={720} />
 
         {/* action block — pinned, always visible (never below the scroll fold) */}
         <div className="border-b border-(--border) p-3">
@@ -379,7 +379,6 @@ export default function ObfuscateTab({
         </div>
         <div className="min-h-0 flex-1">
           <DecompilerFeed
-            emptyHint="configure the watermark, then press Embed watermark — progress and the self-attack stream here"
             items={feed}
             live={busy}
             onDownload={
