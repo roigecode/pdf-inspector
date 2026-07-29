@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
     "/api/**": [
       "./node_modules/pdfjs-dist/standard_fonts/**/*",
       "./node_modules/pdfjs-dist/cmaps/**/*",
+      // the fake worker is imported dynamically at runtime — the tracer
+      // misses it, so ship it explicitly (Vercel: Cannot find module
+      // pdf.worker.mjs otherwise)
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs",
     ],
   },
   experimental: {
