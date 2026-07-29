@@ -330,8 +330,7 @@ export default function DeobfuscateTab({
 
             <div className="min-h-0 flex-1">
               <DecompilerFeed
-                emptyHint="decompiling the document — operators stream here"
-                items={feed}
+                    items={feed}
                 live={busy}
                 onDownload={
                   result

@@ -296,7 +296,7 @@ export default function ObfuscateTab({
           </p>
           <div className="flex flex-col gap-2">
             {lines.map((line, i) => (
-              <div key={i} className="flex items-center gap-1.5">
+              <div key={i} className="neon-border flex items-center gap-1.5">
                 <input
                   value={line}
                   onChange={(e) =>

@@ -22,12 +22,10 @@ export default function DecompilerFeed({
   items,
   live,
   onDownload,
-  emptyHint,
 }: {
   items: FeedItem[];
   live: boolean;
   onDownload?: () => void;
-  emptyHint?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
@@ -46,11 +44,6 @@ export default function DecompilerFeed({
       }}
       className="flex h-full flex-col gap-2 overflow-y-auto p-3"
     >
-      {items.length === 0 && (
-        <p className="px-1 py-2 font-mono text-[11px] text-(--text-faint)">
-          {emptyHint ?? "awaiting input stream…"}
-        </p>
-      )}
       {items.map((item) => (
         <FeedRow key={item.key} item={item} onDownload={onDownload} />
       ))}
