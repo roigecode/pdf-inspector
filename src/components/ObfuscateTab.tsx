@@ -423,7 +423,7 @@ function DonePanel({
       ? "border-green-400/50 bg-green-400/15 text-green-300"
       : o === "defeated"
         ? "border-red-400/50 bg-red-400/15 text-red-300"
-        : "border-amber-400/50 bg-amber-400/15 text-amber-300";
+        : "border-green-400/50 bg-green-400/15 text-green-300";
   const steps: Array<{ title: string; detail: string; outcome?: string }> = [
     {
       title: "embed",
@@ -443,7 +443,8 @@ function DonePanel({
   ];
 
   return (
-    <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
+    <div className="flex flex-1 flex-col overflow-y-auto p-5">
+      <div className="my-auto flex flex-col gap-4">
       <div className="text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-green-400/40 bg-green-400/10 text-xl text-green-300">
           ✓
@@ -460,7 +461,8 @@ function DonePanel({
         {steps.map((s, i) => (
           <div key={i} className="relative flex items-start gap-3 pb-3 last:pb-0">
             <span
-              className={`z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border bg-(--bg) font-mono text-[11px] ${outcomeColor(s.outcome)}`}
+              style={{ backgroundColor: "var(--bg)" }}
+              className={`z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] ${outcomeColor(s.outcome)}`}
             >
               {i + 1}
             </span>
@@ -508,6 +510,7 @@ function DonePanel({
       >
         ← back to config
       </button>
+      </div>
     </div>
   );
 }
