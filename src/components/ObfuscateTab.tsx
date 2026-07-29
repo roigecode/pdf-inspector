@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { StreamEvent } from "@/domain/watermark/events";
-import type { ObfuscationProfile } from "@/domain/watermark/model";
+import type { AttackReport, ObfuscationProfile } from "@/domain/watermark/model";
 import { pdfForm, streamNdjson } from "@/lib/ndjson";
 import { base64ToBytes, downloadBytes, formatBytes } from "@/lib/download";
 import type { FeedItem } from "@/lib/feed";
@@ -22,6 +22,7 @@ interface ResultFile {
   fileName: string;
   mimeType: string;
   bytes: Uint8Array;
+  stats: Record<string, string | number>;
 }
 
 const PROFILES: Array<{
@@ -59,6 +60,7 @@ export default function ObfuscateTab({
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResultFile | null>(null);
+  const [attack, setAttack] = useState<AttackReport | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [configH, setConfigH] = useState(600);
 
@@ -92,11 +94,12 @@ export default function ObfuscateTab({
         ]);
         break;
       case "attack":
+        setAttack(e.attack);
         setFeed((f) => [...f, { key: key("at"), kind: "attack", attack: e.attack }]);
         break;
       case "result": {
         const bytes = base64ToBytes(e.base64);
-        setResult({ fileName: e.fileName, mimeType: e.mimeType, bytes });
+        setResult({ fileName: e.fileName, mimeType: e.mimeType, bytes, stats: e.stats });
         setShowResult(true);
         setFeed((f) => [...f, { key: key("rs"), kind: "result", fileName: e.fileName, stats: e.stats }]);
         break;
@@ -116,6 +119,7 @@ export default function ObfuscateTab({
     setFile({ name, bytes });
     setFeed([]);
     setResult(null);
+    setAttack(null);
     setShowResult(false);
     setBusy(false);
   };
@@ -233,6 +237,16 @@ export default function ObfuscateTab({
       {/* right: config + feed */}
       <VSplitter width={panelWidth} defaultWidth={panelDefaultWidth} onWidth={onPanelWidth} side="right" min={320} max={720} />
       <aside className="flex shrink-0 flex-col border-l border-(--border)" style={{ width: panelWidth }}>
+        {showResult && result && !busy ? (
+          <DonePanel
+            result={result}
+            attack={attack}
+            profile={profile}
+            onDownload={() => downloadBytes(result.fileName, result.bytes, result.mimeType)}
+            onBack={() => setShowResult(false)}
+          />
+        ) : (
+          <>
         <div key={file.name} className="overflow-y-auto border-b border-(--border) p-3" style={{ height: configH }}>
           <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-(--text-faint)">
             watermark profile
@@ -391,7 +405,117 @@ export default function ObfuscateTab({
         <div className="border-t border-(--border) p-2">
           <FieldGuide />
         </div>
+          </>
+        )}
       </aside>
+    </div>
+  );
+}
+
+/** Focus state after embedding: 6-step process path + download + attack summary. */
+function DonePanel({
+  result,
+  attack,
+  profile,
+  onDownload,
+  onBack,
+}: {
+  result: ResultFile;
+  attack: AttackReport | null;
+  profile: ObfuscationProfile;
+  onDownload: () => void;
+  onBack: () => void;
+}) {
+  const outcomeColor = (o?: string) =>
+    o === "verified" || o === "resisted"
+      ? "border-green-400/50 bg-green-400/15 text-green-300"
+      : o === "defeated"
+        ? "border-red-400/50 bg-red-400/15 text-red-300"
+        : "border-amber-400/50 bg-amber-400/15 text-amber-300";
+  const steps: Array<{ title: string; detail: string; outcome?: string }> = [
+    {
+      title: "embed",
+      detail: `mark embedded — ${profile === "raster" ? "raster burn (pixels)" : "vector weave (operators)"}`,
+      outcome: "verified",
+    },
+    ...(attack?.attempts.map((a) => ({
+      title: a.name,
+      detail: a.detail,
+      outcome: a.outcome,
+    })) ?? []),
+    {
+      title: "output ready",
+      detail: `${result.fileName} · ${formatBytes(result.bytes.length)}`,
+      outcome: "verified",
+    },
+  ];
+
+  return (
+    <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
+      <div className="text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-green-400/40 bg-green-400/10 text-xl text-green-300">
+          ✓
+        </div>
+        <p className="mt-2 text-[15px] font-medium text-(--text)">watermark embedded</p>
+        <p className="font-mono text-[10px] text-(--text-faint)">
+          {attack?.survived ? "survived all self-attacks" : "self-attack found weaknesses — review"}
+        </p>
+      </div>
+
+      {/* vertical 6-step path */}
+      <div className="relative ml-2 flex flex-col">
+        <div className="absolute top-2 bottom-2 left-[13px] w-px bg-(--border-strong)" />
+        {steps.map((s, i) => (
+          <div key={i} className="relative flex items-start gap-3 pb-3 last:pb-0">
+            <span
+              className={`z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] ${outcomeColor(s.outcome)}`}
+            >
+              {i + 1}
+            </span>
+            <div className="min-w-0 pt-0.5">
+              <p className="font-mono text-[11px] font-medium text-(--text)">
+                {s.title}
+              </p>
+              <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-(--text-faint)">{s.detail}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <button
+        onClick={onDownload}
+        className="w-full rounded-lg border border-emerald-400/50 bg-emerald-400/20 px-4 py-4 font-mono text-[15px] font-semibold text-emerald-100 transition-colors hover:bg-emerald-400/30"
+      >
+        ⬇ Download watermarked PDF
+      </button>
+
+      {attack && (
+        <div className="rounded-md border border-(--border) bg-(--panel) px-3 py-2.5">
+          <p className="mb-1.5 font-mono text-[10px] uppercase tracking-widest text-(--text-faint)">
+            self-attack summary
+          </p>
+          <div className="flex flex-col gap-1">
+            {attack.attempts.map((a, i) => (
+              <div key={i} className="flex items-center gap-2 font-mono text-[10.5px]">
+                <span className={`rounded border px-1 py-0.5 text-[9px] uppercase leading-none ${outcomeColor(a.outcome)}`}>
+                  {a.outcome}
+                </span>
+                <span className="truncate text-(--text-dim)">{a.name}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 border-t border-(--border) pt-1.5 text-[10.5px] leading-relaxed text-(--text-faint)">
+            {attack.verdict}
+          </p>
+        </div>
+      )}
+
+      <button
+        onClick={onBack}
+        className="self-center font-mono text-[11px] text-(--text-faint) underline-offset-2 hover:text-(--text) hover:underline"
+      >
+        ← back to config
+      </button>
     </div>
   );
 }
