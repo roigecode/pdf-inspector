@@ -1,0 +1,148 @@
+@import "tailwindcss";
+
+/* Semantic theme tokens. Dark is the default; :root[data-theme="light"]
+   overrides them. The pre-paint script in layout.tsx sets data-theme from
+   localStorage, and the sidebar toggle flips it. */
+:root {
+  --bg: #0a0a0f;
+  --panel: rgb(255 255 255 / 0.02);
+  --panel-strong: rgb(255 255 255 / 0.07);
+  --panel-hover: rgb(255 255 255 / 0.04);
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.25);
+  --text: #d4d4d8;
+  --text-dim: #a1a1aa;
+  --text-faint: #71717a;
+  --input: rgb(0 0 0 / 0.3);
+  --viewer: rgb(0 0 0 / 0.2);
+  --scrollbar: rgb(255 255 255 / 0.12);
+  --scrollbar-hover: rgb(255 255 255 / 0.22);
+  --slider-track: rgb(255 255 255 / 0.14);
+  --page-shadow: 0 8px 40px rgb(0 0 0 / 0.55);
+
+  --background: var(--bg);
+  --foreground: var(--text);
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f5f7;
+  --panel: #ffffff;
+  --panel-strong: #ffffff;
+  --panel-hover: rgb(0 0 0 / 0.04);
+  --border: rgb(0 0 0 / 0.12);
+  --border-strong: rgb(0 0 0 / 0.25);
+  --text: #27272a;
+  --text-dim: #52525b;
+  --text-faint: #a1a1aa;
+  --input: #ffffff;
+  --viewer: #e4e4e7;
+  --scrollbar: rgb(0 0 0 / 0.18);
+  --scrollbar-hover: rgb(0 0 0 / 0.32);
+  --slider-track: rgb(0 0 0 / 0.16);
+  --page-shadow: 0 8px 40px rgb(0 0 0 / 0.15);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+::selection {
+  background: rgba(244, 63, 94, 0.35);
+}
+
+/* Thin, lab-instrument scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+}
+
+/* Highlight box drawn over a watermark quad on a rendered page */
+.watermark-highlight {
+  background-color: rgba(244, 63, 94, 0.1);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(244, 63, 94, 0.16) 0px,
+    rgba(244, 63, 94, 0.16) 1px,
+    transparent 1px,
+    transparent 6px
+  );
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+/* Blinking cursor for the live feed */
+@keyframes feed-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.feed-cursor {
+  animation: feed-blink 1s step-end infinite;
+}
+
+/* Range sliders — monochrome lab style */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--slider-track);
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #e4e4e7;
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #e4e4e7;
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+}
+
+/* details/summary marker */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}

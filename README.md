@@ -1,0 +1,191 @@
+# pdf-inspector
+
+A PDF watermark **reverse-engineering lab**: decompile a PDF to its operators in real time,
+see exactly how its watermark is built, remove it — then watermark a clean document back with
+a mark engineered to survive the very attacks this tool performs.
+
+- **Deobfuscate** — stream-decompile a PDF (operator-level), classify every watermark by
+  *how it physically exists* in the file, highlight it on the rendered pages, and strip it.
+- **Obfuscate** — embed a layered, removal-resistant watermark, then watch the tool
+  **attack itself** to prove the mark survived.
+
+Full-stack TypeScript app (Next.js 16 · React 19) with a DDD / hexagonal backend that also
+runs on Vercel serverless. The original Python prototype lives in `scripts/`.
+
+## Quick start
+
+```bash
+npm install
+npm run dev          # http://localhost:3000
+```
+
+A sample watermarked PDF is bundled ("Load sample file" in the UI).
+
+### Auth
+
+The app sits behind a login page (Next.js 16 `proxy` request gate + HMAC-signed session
+cookie). Credentials come from env — copy `.env.example` to `.env.local`:
+
+```bash
+AUTH_USERNAME=admin
+AUTH_PASSWORD=change-me
+# AUTH_SECRET=some-long-random-string   # optional signing key
+```
+
+Dev defaults are `admin` / `pdf-inspector` when unset — change them before deploying.
+On Vercel, set the same names in Project → Settings → Environment Variables.
+Every route (pages, API, `public/` assets) requires the session except `/login` and
+`/api/auth/*`.
+
+The UI ships dark by default with a light/dark theme toggle in the sidebar (persisted in
+`localStorage`, no flash-of-wrong-theme).
+
+```bash
+npm run build        # production build (verified clean)
+npx vercel           # deploy — repo root IS the app, no config needed
+```
+
+## Repository layout
+
+```
+src/                       # the app (frontend + backend)
+├── domain/watermark/      # pure domain — zero framework/IO imports
+│   ├── model.ts           #   WatermarkFinding (6 classes), Removability, Quad, AttackReport…
+│   ├── events.ts          #   StreamEvent union (the NDJSON wire protocol)
+│   └── ports.ts           #   PdfInspector · WatermarkRemover · WatermarkEmbedder · EventSink
+├── application/
+│   └── useCases.ts        # decompilePdf · deobfuscatePdf · obfuscatePdf (+ input validation)
+├── infrastructure/pdf/    # adapters implementing the ports
+│   ├── PdfJsInspector.ts        # decompiler: pdfjs operator lists + pdf-lib object walk
+│   ├── PdfLibRemover.ts         # surgical removal per watermark class
+│   ├── LayeredWatermarkEmbedder.ts  # raster-burn & vector-integrated profiles
+│   ├── contentStream.ts         # content-stream surgery / safe splicing / censuses
+│   └── pdfjsNode.ts             # pdfjs-in-Node bootstrap (canvas polyfills)
+├── interfaces/http/ndjson.ts   # streaming response adapter
+├── app/api/*/route.ts          # thin controllers: decompile · deobfuscate · obfuscate
+├── app/ + components/ + lib/   # the UI (sidebar: Deobfuscate / Obfuscate)
+scripts/
+└── test.py              # original pikepdf CLI prototype (uv run test.py …)
+```
+
+Dependencies point inward: controllers → use cases → ports ← adapters. The domain has no
+idea pdfjs, pdf-lib or HTTP exist.
+
+**Real-time on Vercel:** serverless has no WebSockets, so progress streams as NDJSON over a
+chunked `fetch` response — the client renders the "decompiler feed" as events arrive.
+Everything is stateless: results travel back as base64 inside the stream, so there is no
+storage to provision and nothing to clean up.
+
+## The six watermark classes (and the attack each one falls to)
+
+| class | how it lives in the file | removal attack |
+|---|---|---|
+| `annotation` | `/Watermark` or `/Stamp` objects in `/Annots` | delete the object — trivial |
+| `ocg` | content gated by an optional-content "layer" (`/OC … BDC … EMC`) | cut the span, drop the layer — trivial |
+| `xobject` | reusable Form XObject painted via `Do` | delete the invocation + resource — trivial |
+| `content-stream` | operators inline in `/Contents` | pattern-match excision of `BT..ET` blocks — heuristic |
+| `raster` | burned into page pixels | image inpainting over body text — destructive |
+| `invisible-text` | render mode `3 Tr`, white-on-white, 1pt glyphs | trivial once found; gone after any re-render |
+
+Detection is structural, not keyword-only: a **repetition census** fingerprints any string
+drawn ≥4×/page (catching personalized name/email tracers no keyword list anticipates), with
+style corroboration (fill alpha `ca`, gray, rotation matrix) and a decompiled operator
+trace for every finding.
+
+## Why the sample watermark was breakable
+
+The sample's mark is a personalized tiled stamp (name + email ×20/page, 45°, gray
+`0.6 0.6 0.6`, `ca 0.3`). Six design mistakes made it trivially removable:
+
+1. **Separable operators** — each tile is a self-contained `q … BT … ET … Q` block appended
+   to the stream, never interleaved with body text → regex-level excision, zero collateral damage.
+2. **Uniform style** — same gray, same alpha, same matrix on every tile → one signature matches all.
+3. **Deterministic tiling** — identical string ~20×/page at regular offsets → the repetition
+   census fingerprints the payload without any keyword list.
+4. **Machine-readable payload** — literal `(…) Tj` strings → attacker knows exactly what to
+   match and can verify removal.
+5. **Single layer** — one content stream, no redundancy → one pass removes 100%.
+6. **No coupling to content** — tiles float over margin space → removal destroys no information.
+
+In short: it was a watermark *filed next to* the content, not *woven into* it.
+
+## The Obfuscate defense-in-depth (why ours survives)
+
+Each layer is designed to defeat a specific attack class above, and the app proves it by
+running its own inspector + remover against the output ("self-attack").
+
+**Maximum profile — raster burn (robustness ★★★★★)**
+- Every page is re-rendered to pixels with the mark composited *crossing body text* —
+  removal now requires inpainting over real glyphs, i.e. destroying the document.
+- Plus a steganographic dot grid (printer-MIC style, pale-yellow ~1px dots encoding the
+  recipient id with repetition) that survives print, scan and screenshots.
+
+**Balanced profile — vector integrated (★★★☆)**
+- Payload **fragmented** (name / email / `ref:` id chunks) so no string ever crosses the
+  ≥4×/page repetition threshold our own census keys on.
+- Tiles **woven through the content stream** — the producer's base stream is wrapped in
+  `q..Q` (so a dangling CTM/clip can't corrupt placement) and shuffled op groups are
+  placed before and after it; never one separable run.
+- Per-tile jittered angle/gray/alpha/size from a PRNG seeded by the recipient id
+  (the seed is itself forensic evidence); per-glyph `TJ` micro-kerning.
+- Keeps text selectable. Residual risk: content-aware diffing or a full refry.
+
+## The self-attack battery (4 independent families)
+
+Every obfuscation run ends with the tool attacking its own output — not just with our
+remover, but with a family per known attack class, reporting numbers rather than vibes:
+
+1. **operator excision** — our surgical remover (regex-level attack on every class)
+2. **pixel threshold filter** — the raster-class attack: light near-gray → white, scored
+   against the clean original as *mark erasure %* vs *collateral damage %*. Raster tiles
+   carry per-tile hue/alpha jitter precisely to defeat single-threshold filters.
+3. **paranoid census** — threshold-2 repetition census diffed against a clean copy:
+   what a better-equipped string attacker could locate (the vector profile honestly
+   reports `partial` here: locating fragments is not removing them)
+4. **attribution read-back** — the forensic guarantee: decode the stego dot grid from
+   the final file's pixels. Recovers the recipient id at 100% bit agreement,
+   parity-checked — proof the channel survives re-rendering, and by extension
+   print/scan/screenshot.
+
+**Honesty note:** absolute non-removability is impossible — the analog hole (screenshot,
+print+scan) and OCR re-typesetting regenerate a clean document. The meaningful guarantee:
+*removal requires destroying or re-authoring the content, and surviving copies stay
+attributable.*
+
+Key sources: Brassil et al. 1995 (line/word-shift coding) · FontCode (SIGGRAPH 2018) ·
+Li et al. 2023 (print-scan-robust PDF watermarking) · Zhao et al. NeurIPS 2024 (invisible
+marks are provably removable) · EFF printer yellow dots · Locklizard/Digify vendor practice.
+
+## API
+
+All endpoints: `POST` multipart (`file`, `params` JSON string) → `application/x-ndjson` stream.
+
+- `POST /api/decompile` — analysis events → `report` → `done`
+- `POST /api/deobfuscate` — analysis + `removal` summary + clean PDF as `result` (base64)
+- `POST /api/obfuscate` — embed progress + `attack` report + watermarked PDF as `result`
+
+## Notes & limits
+
+- Uploads cap at 100 MB (`proxyClientMaxBodySize` — the auth proxy buffers request
+  bodies; Next's 10 MB default truncates book-sized PDFs mid-upload). On Vercel Hobby the
+  platform's own ~4.5 MB request-body limit applies regardless — big books need Pro/Fluid
+  or a self-hosted deployment.
+- `@napi-rs/canvas` JPEG quality is 0–100 (not 0–1) — a spike bug worth remembering.
+- pdfjs *detaches* the ArrayBuffer you hand it (worker transfer) — adapters pass private copies.
+- pdf-lib streams are `PDFStream` (not `PDFDict` subclasses) — normalize with `asPDFDict`.
+- Raster profile CPU scales with page count; `maxDuration` is set per-route (Hobby plans clamp to 60s).
+- Results are returned in-stream (base64); nothing is stored server-side.
+
+## Python prototype
+
+`scripts/test.py` (pikepdf) is the original CLI the app grew out of:
+
+```bash
+cd scripts
+uv sync                       # creates .venv from pyproject/uv.lock
+uv run test.py analyze in.pdf
+uv run test.py remove  in.pdf out.pdf --types annotation,ocg,xobject,content
+uv run test.py clean   in.pdf out.pdf
+```
+
+Use this tool only on documents you own or are authorized to modify.
