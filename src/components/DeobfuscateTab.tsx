@@ -133,7 +133,7 @@ export default function DeobfuscateTab({
       case "result": {
         const bytes = base64ToBytes(e.base64);
         setResult({ fileName: e.fileName, mimeType: e.mimeType, bytes, stats: e.stats });
-        setViewMode("cleaned");
+        setViewMode("side");
         setFeed((f) => [...f, { key: key("rs"), kind: "result", fileName: e.fileName, stats: e.stats }]);
         break;
       }
@@ -286,7 +286,7 @@ export default function DeobfuscateTab({
       {/* right: feed + findings + actions */}
       <VSplitter width={panelWidth} defaultWidth={panelDefaultWidth} onWidth={onPanelWidth} side="right" min={320} max={720} />
       <aside className="flex shrink-0 flex-col border-l border-(--border)" style={{ width: panelWidth }}>
-        {viewMode === "cleaned" && result ? (
+        {result && viewMode !== "original" ? (
           /* focus state: the clean file exists — the only job left is downloading it */
           <div className="flex flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full border border-green-400/40 bg-green-400/10 text-2xl text-green-300">
