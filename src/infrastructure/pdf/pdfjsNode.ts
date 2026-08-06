@@ -5,6 +5,7 @@
  * @napi-rs/canvas provides; we polyfill them BEFORE importing pdfjs.
  * Rendering is done with a plain @napi-rs/canvas 2D context — no DOM needed.
  */
+import path from "node:path";
 import { createCanvas, DOMMatrix, DOMPoint, DOMRect, ImageData, Path2D } from "@napi-rs/canvas";
 
 const g = globalThis as Record<string, unknown>;
@@ -34,9 +35,14 @@ export interface NodePdfPage {
   getViewport(opts: { scale: number }): { width: number; height: number };
   getOperatorList(): Promise<{ fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> }>;
   getTextContent(): Promise<{ items: Array<TextItemLike> }>;
+  /** Releases the page's pdf.js-side caches (operator list, decoded images,
+   * fonts). Without it a long render loop retains ~one page-render's worth
+   * of memory per page and multi-page jobs OOM serverless functions. */
+  cleanup(): void;
   render(opts: {
     canvasContext: ReturnType<ReturnType<typeof createCanvas>["getContext"]>;
     viewport: { width: number; height: number };
+    intent?: string;
   }): { promise: Promise<void> };
 }
 
@@ -47,13 +53,27 @@ export interface TextItemLike {
   height: number;
 }
 
+// Bundled pdf.js data files (base-14 font metrics/glyphs, CMaps, ICC
+// profiles, wasm image decoders). In Node these are plain filesystem paths —
+// pdf.js reads them with fs.readFile. Without them: wrong glyphs for
+// non-embedded base-14 fonts, broken CJK CMaps, no ICC color correction,
+// slower pure-JS JPX/JBIG2 decoders. Deployed via outputFileTracingIncludes.
+const PDFJS_DATA = path.join(process.cwd(), "node_modules", "pdfjs-dist");
+
 export async function openDocument(pdfjs: PdfjsModule, bytes: Uint8Array) {
   const task = pdfjs.getDocument({
     // pdfjs *transfers* the ArrayBuffer to its worker, detaching the caller's
     // copy — always hand it a private slice.
     data: bytes.slice(),
     isEvalSupported: false,
-    useSystemFonts: true,
+    // Node has no Font Loading API; "true" only triggers an unimplemented
+    // loadSystemFont path plus a slow per-font fallback round-trip.
+    useSystemFonts: false,
+    standardFontDataUrl: path.join(PDFJS_DATA, "standard_fonts") + "/",
+    cMapUrl: path.join(PDFJS_DATA, "cmaps") + "/",
+    cMapPacked: true,
+    iccUrl: path.join(PDFJS_DATA, "iccs") + "/",
+    wasmUrl: path.join(PDFJS_DATA, "wasm") + "/",
   } as Parameters<PdfjsModule["getDocument"]>[0]);
   const doc = await task.promise;
   return {
