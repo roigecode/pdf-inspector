@@ -15,6 +15,7 @@ import {
   decodePDFRawStream,
 } from "pdf-lib";
 import { asPDFDict } from "./pdfObjects";
+import { bytesToLatin1 } from "./contentStream";
 
 interface CMap {
   map: Map<number, string>;
@@ -78,7 +79,7 @@ export class PdfTextDecoder {
       const toUni = fontDict?.get(PDFName.of("ToUnicode"));
       const stream = this.doc.context.lookup(toUni as PDFRef | undefined);
       if (stream instanceof PDFRawStream) {
-        const raw = Buffer.from(decodePDFRawStream(stream).decode()).toString("latin1");
+        const raw = bytesToLatin1(decodePDFRawStream(stream).decode());
         cmap = parseCMap(raw);
       }
     } catch {

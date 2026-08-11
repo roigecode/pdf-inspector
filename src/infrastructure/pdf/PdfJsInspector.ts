@@ -29,9 +29,9 @@ import type {
   Quad,
   WatermarkFinding,
 } from "@/domain/watermark/model";
-import { loadPdfjs, openDocument, type PdfjsModule } from "./pdfjsNode";
+import { loadPdfjs, openDocument, type PdfjsModule } from "./pdfjsBrowser";
 import { asPDFDict } from "./pdfObjects";
-import { WATERMARK_WORD_RE } from "./contentStream";
+import { WATERMARK_WORD_RE, bytesToLatin1 } from "./contentStream";
 
 const ACTIVE_KEYS = [
   "/OpenAction",
@@ -131,7 +131,7 @@ export class PdfJsInspector implements PdfInspector {
     sink.emit({ type: "status", stage: "open", message: "Reading file header and trailer…" });
 
     // ---- raw byte-level scans (cheap, catch things parsers normalize away) ----
-    const latin = Buffer.from(pdf).toString("latin1");
+    const latin = bytesToLatin1(pdf);
     const eofMarkers = (latin.match(/%%EOF/g) ?? []).length;
     const prevPointers = (latin.match(/\/Prev\b/g) ?? []).length;
     const version = latin.match(/^%PDF-(\d\.\d)/)?.[1] ?? "?";
@@ -508,7 +508,7 @@ export class PdfJsInspector implements PdfInspector {
           if (!(rawXobj instanceof PDFRawStream)) continue;
           let body = "";
           try {
-            body = Buffer.from(decodePDFRawStream(rawXobj).decode()).toString("latin1");
+            body = bytesToLatin1(decodePDFRawStream(rawXobj).decode());
           } catch {
             continue;
           }

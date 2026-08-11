@@ -1,9 +1,15 @@
 /**
- * pdfjs-dist bootstrap for Node (server) usage.
+ * pdfjs-dist bootstrap for Node (test-side) usage.
+ *
+ * Restored from the pre-client-side-refactor server bootstrap
+ * (src/infrastructure/pdf/pdfjsNode.ts in git history) so Playwright specs can
+ * extract text and inspect pages in Node, outside the browser.
  *
  * The legacy build expects browser globals (DOMMatrix, Path2D, ...) which
  * @napi-rs/canvas provides; we polyfill them BEFORE importing pdfjs.
  * Rendering is done with a plain @napi-rs/canvas 2D context — no DOM needed.
+ *
+ * Self-contained on purpose: Playwright does not resolve the app's `@/` paths.
  */
 import path from "node:path";
 import { createCanvas, DOMMatrix, DOMPoint, DOMRect, ImageData, Path2D } from "@napi-rs/canvas";
@@ -37,7 +43,7 @@ export interface NodePdfPage {
   getTextContent(): Promise<{ items: Array<TextItemLike> }>;
   /** Releases the page's pdf.js-side caches (operator list, decoded images,
    * fonts). Without it a long render loop retains ~one page-render's worth
-   * of memory per page and multi-page jobs OOM serverless functions. */
+   * of memory per page and multi-page jobs OOM. */
   cleanup(): void;
   render(opts: {
     canvasContext: ReturnType<ReturnType<typeof createCanvas>["getContext"]>;
@@ -53,11 +59,9 @@ export interface TextItemLike {
   height: number;
 }
 
-// Bundled pdf.js data files (base-14 font metrics/glyphs, CMaps, ICC
-// profiles, wasm image decoders). In Node these are plain filesystem paths —
-// pdf.js reads them with fs.readFile. Without them: wrong glyphs for
-// non-embedded base-14 fonts, broken CJK CMaps, no ICC color correction,
-// slower pure-JS JPX/JBIG2 decoders. Deployed via outputFileTracingIncludes.
+// pdf.js data files (base-14 font metrics/glyphs, CMaps, ICC profiles, wasm
+// image decoders) straight from node_modules — pdf.js reads them with
+// fs.readFile in Node. Playwright runs specs with cwd = repo root.
 const PDFJS_DATA = path.join(process.cwd(), "node_modules", "pdfjs-dist");
 
 export async function openDocument(pdfjs: PdfjsModule, bytes: Uint8Array) {

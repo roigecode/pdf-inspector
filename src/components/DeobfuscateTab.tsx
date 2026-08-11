@@ -7,7 +7,7 @@ import type {
   Quad,
   WatermarkFinding,
 } from "@/domain/watermark/model";
-import { pdfForm, streamNdjson } from "@/lib/ndjson";
+import { runPipeline, type PipelineCommand } from "@/lib/pipelineClient";
 import { base64ToBytes, downloadBytes, formatBytes } from "@/lib/download";
 import { mergeFinding, upsertFeedItem, type FeedItem } from "@/lib/feed";
 import Dropzone from "./Dropzone";
@@ -145,7 +145,7 @@ export default function DeobfuscateTab({
     }
   }
 
-  async function run(name: string, bytes: Uint8Array, url: string, params: unknown, fresh: boolean) {
+  async function run(name: string, bytes: Uint8Array, cmd: PipelineCommand, params: Record<string, unknown>, fresh: boolean) {
     const runId = ++runIdRef.current;
     if (fresh) {
       setFeed([]);
@@ -157,7 +157,7 @@ export default function DeobfuscateTab({
     }
     setBusy(true);
     try {
-      await streamNdjson(url, pdfForm(name, bytes, params), (e) => handleEvent(runId, e));
+      await runPipeline(cmd, { fileName: name, bytes, params }, (e) => handleEvent(runId, e));
     } catch (err) {
       if (runId === runIdRef.current) {
         const message = err instanceof Error ? err.message : String(err);
@@ -170,7 +170,7 @@ export default function DeobfuscateTab({
 
   const startFile = (name: string, bytes: Uint8Array) => {
     setFile({ name, bytes });
-    void run(name, bytes, "/api/decompile", {}, true);
+    void run(name, bytes, "decompile", {}, true);
   };
 
   const onFile = async (f: File) => {
@@ -192,7 +192,7 @@ export default function DeobfuscateTab({
       ...f,
       { key: key("st"), kind: "status", stage: "remove", message: `── removal run: ${payloads.length} payload(s) ──` },
     ]);
-    void run(file.name, file.bytes, "/api/deobfuscate", { classes, sanitize, payloads }, false);
+    void run(file.name, file.bytes, "deobfuscate", { classes, sanitize, payloads }, false);
   };
 
   const selectableFindings = useMemo(() => {

@@ -4,6 +4,7 @@
  */
 import type { EventSink, PdfInspector, RobustnessEvaluator, WatermarkEmbedder, WatermarkRemover } from "@/domain/watermark/ports";
 import type { StreamEvent } from "@/domain/watermark/events";
+import { bytesToBase64 } from "./base64";
 import type {
   AnalysisReport,
   AttackReport,
@@ -73,7 +74,7 @@ export async function deobfuscatePdf(
     type: "result",
     fileName: input.fileName.replace(/\.pdf$/i, "") + ".clean.pdf",
     mimeType: "application/pdf",
-    base64: Buffer.from(bytes).toString("base64"),
+    base64: bytesToBase64(bytes),
     stats: {
       removedBlocks: Object.values(summary.perClass).reduce((a, b) => a + (b ?? 0), 0),
       payloads: summary.removedPayloads.length,
@@ -133,7 +134,7 @@ export async function obfuscatePdf(
     type: "result",
     fileName: input.fileName.replace(/\.pdf$/i, "") + ".watermarked.pdf",
     mimeType: "application/pdf",
-    base64: Buffer.from(outBytes).toString("base64"),
+    base64: bytesToBase64(outBytes),
     stats: {
       profile: input.spec.profile,
       recipient: input.spec.recipientId,

@@ -16,7 +16,7 @@
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import type { AttackAttempt, WatermarkClass } from "@/domain/watermark/model";
 import type { EventSink, RobustnessEvaluator, WatermarkRemover } from "@/domain/watermark/ports";
-import { loadPdfjs, openDocument, createCanvas } from "./pdfjsNode";
+import { loadPdfjs, openDocument, createCanvas } from "./pdfjsBrowser";
 import { bytesToLatin1, tiledStringCensus } from "./contentStream";
 import { bitsToString, dotPositions, idBits, readDots } from "./forensics";
 
@@ -36,7 +36,7 @@ async function renderFirstPage(pdf: Uint8Array): Promise<RenderedPage | null> {
     const page = await doc.getPage(1);
     const vp = page.getViewport({ scale: SCALE });
     const canvas = createCanvas(Math.ceil(vp.width), Math.ceil(vp.height));
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d")!;
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport: vp }).promise;

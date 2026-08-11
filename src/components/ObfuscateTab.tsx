@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type { StreamEvent } from "@/domain/watermark/events";
 import type { AttackReport, ObfuscationProfile } from "@/domain/watermark/model";
-import { pdfForm, streamNdjson } from "@/lib/ndjson";
+import { runPipeline } from "@/lib/pipelineClient";
 import { base64ToBytes, downloadBytes, formatBytes } from "@/lib/download";
 import type { FeedItem } from "@/lib/feed";
 import Dropzone from "./Dropzone";
@@ -109,7 +109,7 @@ export default function ObfuscateTab({
         break;
       default:
         // document / watermark / active / hidden / removal / report / done —
-        // not emitted by /api/obfuscate (self-attack runs silently server-side)
+        // not emitted by the obfuscate command (self-attack runs silently)
         break;
     }
   }
@@ -150,7 +150,7 @@ export default function ObfuscateTab({
       density,
     };
     try {
-      await streamNdjson("/api/obfuscate", pdfForm(file.name, file.bytes, { spec }), (e) =>
+      await runPipeline("obfuscate", { fileName: file.name, bytes: file.bytes, params: { spec } }, (e) =>
         handleEvent(runId, e),
       );
     } catch (err) {

@@ -27,13 +27,12 @@
  */
 import { PDFArray, PDFDict, PDFDocument, PDFImage, PDFName, PDFRawStream, PngEmbedder, StandardFonts, decodePDFRawStream } from "pdf-lib";
 import type { PDFContext, PDFRef } from "pdf-lib";
-import { GlobalFonts, ImageData } from "@napi-rs/canvas";
-import sharp from "sharp";
-import path from "node:path";
-import { deflateSync } from "node:zlib";
+import resize from "@jsquash/resize";
+import { encode as encodeJpeg } from "@jsquash/jpeg";
+import { deflate } from "pako";
 import type { EventSink, WatermarkEmbedder } from "@/domain/watermark/ports";
 import type { ObfuscationSpec } from "@/domain/watermark/model";
-import { loadPdfjs, openDocument, createCanvas } from "./pdfjsNode";
+import { loadPdfjs, openDocument, createCanvas } from "./pdfjsBrowser";
 import { bytesToLatin1, latin1ToBytes } from "./contentStream";
 import { dotPositions, fnv1a, mulberry32 } from "./forensics";
 
@@ -53,17 +52,27 @@ function buildFragments(spec: ObfuscationSpec, minFragments = 8): string[] {
   return [...lines, ...chunks];
 }
 
-// Serverless runtimes ship zero system fonts — without a bundled TTF,
-// ctx.fillText() silently draws nothing (only the dot grid survived in prod).
-let fontRegistered = false;
-function ensureWatermarkFont(): void {
-  if (fontRegistered) return;
-  try {
-    GlobalFonts.registerFromPath(path.join(process.cwd(), "assets", "fonts", "DejaVuSans.ttf"), "WatermarkSans");
-    fontRegistered = true;
-  } catch {
-    /* local dev has system fonts as fallback */
+// Web workers have no system font list — without a bundled TTF registered
+// into the worker's FontFaceSet, ctx.fillText() silently draws nothing (only
+// the dot grid would survive). Loaded once per worker, cached as a promise.
+let fontReady: Promise<boolean> | null = null;
+function ensureWatermarkFont(): Promise<boolean> {
+  if (!fontReady) {
+    fontReady = (async () => {
+      try {
+        const res = await fetch("/fonts/DejaVuSans.ttf");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const face = await new FontFace("WatermarkSans", await res.arrayBuffer()).load();
+        const fontSet = (globalThis as { fonts?: FontFaceSet }).fonts;
+        if (!fontSet) throw new Error("FontFaceSet unavailable in this scope");
+        fontSet.add(face);
+        return true;
+      } catch {
+        return false; // fall back to the worker's default sans-serif
+      }
+    })();
   }
+  return fontReady;
 }
 
 // Raster profile tuning (see embedRaster's docblock for the pipeline).
@@ -73,13 +82,14 @@ const RASTER_MAX_PIXELS = 40_000_000; // hi-res canvas budget (~160MB RGBA)
 const RASTER_JPEG_QUALITY = 97;
 const RASTER_LOSSLESS_MAX_RATIO = 2; // keep Flate unless >2x the JPEG size
 
-type CanvasCtx = ReturnType<ReturnType<typeof createCanvas>["getContext"]>;
+type CanvasCtx = OffscreenCanvasRenderingContext2D;
 
 /**
  * pdf.js toggles imageSmoothingEnabled per embedded image and *disables* it
  * whenever an image is drawn downscaled — high-res scans then get sampled
- * nearest-neighbor and alias. Pin smoothing on at Skia's best filter for the
- * whole render; the Lanczos-3 shrink afterwards keeps text edges honest.
+ * nearest-neighbor and alias. Pin smoothing on at the canvas's best filter
+ * for the whole render; the Lanczos-3 shrink afterwards keeps text edges
+ * honest.
  */
 function pinImageSmoothing(ctx: CanvasCtx): CanvasCtx {
   return new Proxy(ctx, {
@@ -98,10 +108,11 @@ function pinImageSmoothing(ctx: CanvasCtx): CanvasCtx {
 /**
  * Lossless DeviceRGB image embedding at maximum deflate effort.
  *
- * pdf-lib's embedPng round-trips pixels through a PNG *file* (Skia encode,
- * UPNG decode) and then re-deflates at pako's default level 6. We already
- * hold raw RGBA pixels, so we strip the (opaque) alpha, deflate once at zlib
- * level 9, and emit the FlateDecode stream directly — smaller AND faster.
+ * pdf-lib's embedPng round-trips pixels through a PNG *file* (canvas PNG
+ * encode, UPNG decode) and then re-deflates at pako's default level 6. We
+ * already hold raw RGBA pixels, so we strip the (opaque) alpha, deflate once
+ * at zlib level 9 (pako — same zlib-wrapped format as Node's deflateSync),
+ * and emit the FlateDecode stream directly — smaller AND faster.
  * PNG row predictors were measured and rejected: on anti-aliased text they
  * destroy the cross-row LZ77 matches and made dense pages ~12% LARGER.
  */
@@ -154,7 +165,7 @@ function stripAlpha(rgba: Uint8ClampedArray): Uint8Array {
 
 /** Lossless FlateDecode embedding at zlib level 9 (see RawFlateImageEmbedder). */
 async function embedLossless(doc: PDFDocument, rgba: Uint8ClampedArray, width: number, height: number): Promise<{ image: PDFImage; bytes: number }> {
-  const compressed = deflateSync(stripAlpha(rgba), { level: 9 });
+  const compressed = deflate(stripAlpha(rgba), { level: 9 });
   const ref = doc.context.nextRef();
   const image = PDFImage.of(ref, doc, new RawFlateImageEmbedder(compressed, width, height));
   // doc.embedPng/Jpg would push into doc.images so save() embeds it — we go
@@ -170,23 +181,26 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
 
   // ------------------------------------------------------------- raster ----
   /**
-   * Maximum-quality flattening pipeline (quality first, time second):
+   * Maximum-quality flattening pipeline (quality first, time second), running
+   * entirely in a web worker:
    *
-   *  1. pdf.js renders the page at 2x the target resolution (supersampling),
-   *     with image smoothing pinned on — pdf.js otherwise samples downscaled
-   *     embedded images (hi-res scans) with nearest-neighbor.
-   *  2. sharp/libvips shrinks to 300 DPI with Lanczos-3 — the filter choice
-   *     that imaging literature converges on for document content.
+   *  1. pdf.js renders the page at 2x the target resolution (supersampling)
+   *     onto an OffscreenCanvas, with image smoothing pinned on — pdf.js
+   *     otherwise samples downscaled embedded images (hi-res scans) with
+   *     nearest-neighbor.
+   *  2. @jsquash/resize (WASM) shrinks to 300 DPI with Lanczos-3 — the filter
+   *     choice that imaging literature converges on for document content.
    *  3. The watermark tiles and the stego dot grid are drawn AFTER the shrink,
    *     at final resolution, so small colored features stay pixel-exact.
-   *  4. Per-page codec choice: lossless Flate (via embedPng) when it costs at
-   *     most ~2x the JPEG — text pages are usually *smaller* lossless — else
-   *     JPEG q97 with 4:4:4 chroma via sharp. (Skia's JPEG encoder is stuck
-   *     at 4:2:0 chroma subsampling even at q100, which smears colored text
-   *     edges and blurs the stego dots — that path was the quality killer.)
+   *  4. Per-page codec choice: lossless Flate when it costs at most ~2x the
+   *     JPEG — text pages are usually *smaller* lossless — else JPEG q97 with
+   *     4:4:4 chroma via @jsquash/jpeg (mozjpeg WASM). (Canvas-native JPEG
+   *     encoding is stuck at 4:2:0 chroma subsampling even at q100, which
+   *     smears colored text edges and blurs the stego dots — that path was
+   *     the quality killer.)
    */
   private async embedRaster(pdf: Uint8Array, spec: ObfuscationSpec, sink: EventSink): Promise<Uint8Array> {
-    ensureWatermarkFont();
+    const fontRegistered = await ensureWatermarkFont();
     const pdfjs = await loadPdfjs();
     const out = await PDFDocument.create();
     const rng = mulberry32(fnv1a(spec.recipientId));
@@ -194,7 +208,7 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
     // pdf.js retains ~60MB of render artifacts per page even after
     // page.cleanup() (measured: 20-page job plateaued at 2.4GB; a bare canvas
     // loop stays flat at ~85MB, so the retention is pdf.js-side). Destroying
-    // and reopening the document every few pages bounds peak RSS on long
+    // and reopening the document every few pages bounds peak memory on long
     // documents — a reopen costs ~100ms, a page render costs seconds.
     const REOPEN_EVERY = 8;
     let session = await openDocument(pdfjs, pdf);
@@ -221,7 +235,7 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
 
         const hiVp = page.getViewport({ scale: finalScale * ssaa });
         const hiCanvas = createCanvas(Math.ceil(hiVp.width), Math.ceil(hiVp.height));
-        const hiCtx = hiCanvas.getContext("2d");
+        const hiCtx = hiCanvas.getContext("2d")!;
         hiCtx.fillStyle = "#ffffff";
         hiCtx.fillRect(0, 0, hiCanvas.width, hiCanvas.height);
         await page.render({ canvasContext: pinImageSmoothing(hiCtx), viewport: hiVp, intent: "print" }).promise;
@@ -230,23 +244,16 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
         const hiImg = hiCtx.getImageData(0, 0, hiCanvas.width, hiCanvas.height);
         page.cleanup();
 
-        // Lanczos-3 shrink to final resolution (skipped when SSAA degraded).
+        // Lanczos-3 shrink to final resolution, in WASM (skipped when SSAA
+        // degraded — then hiImg is already at final resolution).
         const vp = page.getViewport({ scale: finalScale });
         const w = Math.ceil(vp.width);
         const h = Math.ceil(vp.height);
-        const rgba =
-          ssaa > 1
-            ? await sharp(Buffer.from(hiImg.data.buffer, hiImg.data.byteOffset, hiImg.data.byteLength), {
-                raw: { width: hiCanvas.width, height: hiCanvas.height, channels: 4 },
-              })
-                .resize(w, h, { kernel: "lanczos3" })
-                .raw()
-                .toBuffer()
-            : Buffer.from(hiImg.data.buffer, hiImg.data.byteOffset, hiImg.data.byteLength);
+        const shrunk = ssaa > 1 ? await resize(hiImg, { width: w, height: h, method: "lanczos3" }) : hiImg;
 
         const canvas = createCanvas(w, h);
-        const ctx = canvas.getContext("2d");
-        ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), w, h), 0, 0);
+        const ctx = canvas.getContext("2d")!;
+        ctx.putImageData(shrunk, 0, 0);
 
         // L1: tiled visible mark — grid tighter than typical text gaps, so
         // tiles cross body text: inpainting must hallucinate real glyphs.
@@ -288,14 +295,21 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
         // Per-page codec: lossless Flate (zlib-9) is typically *smaller* than
         // JPEG on text pages; cap its cost at 2x for photo-heavy pages.
         const finalPixels = ctx.getImageData(0, 0, w, h);
-        const jpeg = await sharp(Buffer.from(finalPixels.data.buffer, finalPixels.data.byteOffset, finalPixels.data.byteLength), {
-          raw: { width: w, height: h, channels: 4 },
-        })
-          .jpeg({ quality: RASTER_JPEG_QUALITY, chromaSubsampling: "4:4:4" })
-          .toBuffer();
+        // mozjpeg (WASM) at 4:4:4 chroma: chroma_subsample 1 (a libjpeg
+        // sampling-factor enum: 1 = 1x1 = 4:4:4, 2 = 2x2 = 4:2:0 — 0 aborts
+        // the encoder with "Bogus sampling factors"). auto_subsample must be
+        // off or mozjpeg "helpfully" downgrades to 4:2:0. progressive off: a
+        // sequential DCT stream, like the old sharp output — strict PDF
+        // consumers reject progressive JPEG in DCTDecode.
+        const jpeg = await encodeJpeg(finalPixels, {
+          quality: RASTER_JPEG_QUALITY,
+          auto_subsample: false,
+          chroma_subsample: 1,
+          progressive: false,
+        });
         const flate = await embedLossless(out, finalPixels.data, w, h);
-        const lossless = flate.bytes <= jpeg.length * RASTER_LOSSLESS_MAX_RATIO;
-        const img = lossless ? flate.image : await out.embedJpg(jpeg);
+        const lossless = flate.bytes <= jpeg.byteLength * RASTER_LOSSLESS_MAX_RATIO;
+        const img = lossless ? flate.image : await out.embedJpg(new Uint8Array(jpeg));
         sink.emit({
           type: "status",
           stage: "burn",

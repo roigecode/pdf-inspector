@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Vendored third-party assets served as-is:
     "public/**",
+    // Playwright artifacts (traces snapshot the app's bundled JS):
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

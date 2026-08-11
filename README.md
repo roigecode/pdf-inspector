@@ -9,8 +9,10 @@ a mark engineered to survive the very attacks this tool performs.
 - **Obfuscate** — embed a layered, removal-resistant watermark, then watch the tool
   **attack itself** to prove the mark survived.
 
-Full-stack TypeScript app (Next.js 16 · React 19) with a DDD / hexagonal backend that also
-runs on Vercel serverless. The original Python prototype lives in `scripts/`.
+Full-stack TypeScript app (Next.js 16 · React 19) with a DDD / hexagonal core. **Every PDF
+computation runs client-side** — in a Web Worker with WASM codecs — so documents never leave
+the user's machine and hosting is just static files plus a thin auth gate (deploys free on
+Vercel). The original Python prototype lives in `scripts/`.
 
 ## Quick start
 
@@ -48,33 +50,37 @@ npx vercel           # deploy — repo root IS the app, no config needed
 ## Repository layout
 
 ```
-src/                       # the app (frontend + backend)
+src/                       # the app (frontend + client-side pipeline)
 ├── domain/watermark/      # pure domain — zero framework/IO imports
 │   ├── model.ts           #   WatermarkFinding (6 classes), Removability, Quad, AttackReport…
-│   ├── events.ts          #   StreamEvent union (the NDJSON wire protocol)
+│   ├── events.ts          #   StreamEvent union (the worker postMessage protocol)
 │   └── ports.ts           #   PdfInspector · WatermarkRemover · WatermarkEmbedder · EventSink
 ├── application/
 │   └── useCases.ts        # decompilePdf · deobfuscatePdf · obfuscatePdf (+ input validation)
-├── infrastructure/pdf/    # adapters implementing the ports
+├── infrastructure/pdf/    # adapters implementing the ports (browser-native)
 │   ├── PdfJsInspector.ts        # decompiler: pdfjs operator lists + pdf-lib object walk
 │   ├── PdfLibRemover.ts         # surgical removal per watermark class
 │   ├── LayeredWatermarkEmbedder.ts  # raster-burn & vector-integrated profiles
 │   ├── contentStream.ts         # content-stream surgery / safe splicing / censuses
-│   └── pdfjsNode.ts             # pdfjs-in-Node bootstrap (canvas polyfills)
-├── interfaces/http/ndjson.ts   # streaming response adapter
-├── app/api/*/route.ts          # thin controllers: decompile · deobfuscate · obfuscate
-├── app/ + components/ + lib/   # the UI (sidebar: Deobfuscate / Obfuscate)
+│   └── pdfjsBrowser.ts          # pdfjs-in-a-worker bootstrap (OffscreenCanvas factory)
+├── workers/pipeline.worker.ts   # composition root: runs the use cases off the main thread
+├── lib/pipelineClient.ts        # main-thread worker client (runPipeline)
+├── interfaces/http/session.ts   # HMAC session cookie (the only server logic left)
+├── app/api/auth/*               # login/logout routes — the entire server API surface
+├── app/ + components/ + lib/    # the UI (sidebar: Deobfuscate / Obfuscate)
+tests/
+└── e2e/ + helpers/        # Playwright e2e (prod build) + Node-side byte assertions
 scripts/
-└── test.py              # original pikepdf CLI prototype (uv run test.py …)
+└── test.py                # original pikepdf CLI prototype (uv run test.py …)
 ```
 
-Dependencies point inward: controllers → use cases → ports ← adapters. The domain has no
+Dependencies point inward: worker → use cases → ports ← adapters. The domain has no
 idea pdfjs, pdf-lib or HTTP exist.
 
-**Real-time on Vercel:** serverless has no WebSockets, so progress streams as NDJSON over a
-chunked `fetch` response — the client renders the "decompiler feed" as events arrive.
-Everything is stateless: results travel back as base64 inside the stream, so there is no
-storage to provision and nothing to clean up.
+**Real-time without a backend:** progress events stream over `postMessage` from the
+pipeline worker — the same `StreamEvent` union that used to travel as NDJSON over HTTP.
+Everything is stateless: results come back as base64 events, so there is no storage to
+provision and nothing to clean up. The only server compute left is login (HMAC cookie).
 
 ## The six watermark classes (and the attack each one falls to)
 
@@ -156,25 +162,31 @@ Key sources: Brassil et al. 1995 (line/word-shift coding) · FontCode (SIGGRAPH 
 Li et al. 2023 (print-scan-robust PDF watermarking) · Zhao et al. NeurIPS 2024 (invisible
 marks are provably removable) · EFF printer yellow dots · Locklizard/Digify vendor practice.
 
-## API
+## Testing
 
-All endpoints: `POST` multipart (`file`, `params` JSON string) → `application/x-ndjson` stream.
+```bash
+npm run test:e2e        # prod build + Playwright: auth, decompile, deobfuscate, obfuscate
+npm run test:e2e:slow   # adds the 10-page mixed text/photo raster stress
+```
 
-- `POST /api/decompile` — analysis events → `report` → `done`
-- `POST /api/deobfuscate` — analysis + `removal` summary + clean PDF as `result` (base64)
-- `POST /api/obfuscate` — embed progress + `attack` report + watermarked PDF as `result`
+The suite drives the real UI in Chromium and asserts on the downloaded bytes: page counts,
+per-page effective DPI (~300 ppi), per-page codec (lossless Flate vs JPEG), JPEG sampling
+factors (4:4:4 only — 4:2:0 would blur the stego dots), payload removal, and selectable
+text for the vector profile. Robustness (excision, pixel threshold, census, stego
+read-back) is asserted through the app's own in-browser self-attack battery.
 
 ## Notes & limits
 
-- Uploads cap at 100 MB (`proxyClientMaxBodySize` — the auth proxy buffers request
-  bodies; Next's 10 MB default truncates book-sized PDFs mid-upload). On Vercel Hobby the
-  platform's own ~4.5 MB request-body limit applies regardless — big books need Pro/Fluid
-  or a self-hosted deployment.
-- `@napi-rs/canvas` JPEG quality is 0–100 (not 0–1) — a spike bug worth remembering.
+- No upload size cap server-side (files never leave the browser) — the practical limit is
+  tab memory: the raster pipeline peaks around ~1.5 GB for a 10-page 600→300 DPI job.
+  Oversized pages degrade to lower DPI via a 40 Mpx canvas budget instead of OOMing.
+- In the pipeline worker, pdf.js runs in fake-worker mode (nested workers don't survive the
+  bundled worker runtime) — the console warning is benign; throughput is unaffected.
 - pdfjs *detaches* the ArrayBuffer you hand it (worker transfer) — adapters pass private copies.
 - pdf-lib streams are `PDFStream` (not `PDFDict` subclasses) — normalize with `asPDFDict`.
-- Raster profile CPU scales with page count; `maxDuration` is set per-route (Hobby plans clamp to 60s).
-- Results are returned in-stream (base64); nothing is stored server-side.
+- `@napi-rs/canvas` and `sharp` are devDependencies only (Node-side e2e assertions in
+  `tests/helpers/`); nothing native ships to the browser.
+- Results are returned in-worker (base64 events); nothing is stored anywhere.
 
 ## Python prototype
 
