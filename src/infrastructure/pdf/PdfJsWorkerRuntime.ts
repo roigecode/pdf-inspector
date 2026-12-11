@@ -1,9 +1,9 @@
 /**
- * pdfjs-dist bootstrap for browser Web Worker usage (the pipeline worker).
+ * pdfjs-dist bootstrap for the pipeline's browser worker.
  *
  * The module is imported dynamically so it only ever lands in the worker
- * chunk; pdf.js spawns its own nested real worker from /pdf.worker.min.mjs
- * (nested workers are fine in Chromium/Firefox/modern Safari).
+ * chunk; PDF.js currently falls back to fake-worker mode in this worker.
+ * The baseline end-to-end run logged "Setting up fake worker."
  *
  * Workers have no `document`, which the stock DOM factories dereference
  * (`DOMCanvasFactory._createCanvas`, `FontLoader.insertRule`, and the

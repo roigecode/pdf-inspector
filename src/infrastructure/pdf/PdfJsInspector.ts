@@ -19,7 +19,7 @@ import {
   PDFString,
   decodePDFRawStream,
 } from "pdf-lib";
-import type { EventSink, PdfInspector } from "@/domain/watermark/ports";
+import type { EventSink, PdfInspector } from "@/application/ports";
 import type {
   AnalysisReport,
   ActiveContentFinding,
@@ -29,7 +29,7 @@ import type {
   Quad,
   WatermarkFinding,
 } from "@/domain/watermark/model";
-import { loadPdfjs, openDocument, type PdfjsModule } from "./pdfjsBrowser";
+import { loadPdfjs, openDocument, type PdfjsModule } from "./PdfJsWorkerRuntime";
 import { asPDFDict } from "./pdfObjects";
 import { WATERMARK_WORD_RE, bytesToLatin1 } from "./contentStream";
 

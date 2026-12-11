@@ -30,9 +30,9 @@ import type { PDFContext, PDFRef } from "pdf-lib";
 import resize from "@jsquash/resize";
 import { encode as encodeJpeg } from "@jsquash/jpeg";
 import { deflate } from "pako";
-import type { EventSink, WatermarkEmbedder } from "@/domain/watermark/ports";
+import type { EventSink, WatermarkEmbedder } from "@/application/ports";
 import type { ObfuscationSpec } from "@/domain/watermark/model";
-import { loadPdfjs, openDocument, createCanvas } from "./pdfjsBrowser";
+import { loadPdfjs, openDocument, createCanvas } from "./PdfJsWorkerRuntime";
 import { bytesToLatin1, latin1ToBytes } from "./contentStream";
 import { dotPositions, fnv1a, mulberry32 } from "./forensics";
 

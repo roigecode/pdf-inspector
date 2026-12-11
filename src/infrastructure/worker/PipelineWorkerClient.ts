@@ -1,6 +1,6 @@
 "use client";
 
-import type { StreamEvent } from "@/domain/watermark/events";
+import type { StreamEvent } from "@/application/pipelineEvents";
 import type { PipelineCommand, PipelineMessage, PipelineRequest } from "@/workers/pipeline.worker";
 
 export type { PipelineCommand };
@@ -22,7 +22,7 @@ const runs = new Map<number, Run>();
 
 function pipelineWorker(): Worker {
   if (!worker) {
-    worker = new Worker(new URL("../workers/pipeline.worker.ts", import.meta.url));
+    worker = new Worker(new URL("../../workers/pipeline.worker.ts", import.meta.url));
     worker.onmessage = (msg: MessageEvent<PipelineMessage>) => {
       const run = runs.get(msg.data.id);
       if (!run) return;

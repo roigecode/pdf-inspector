@@ -2,8 +2,8 @@
  * Application layer — use cases orchestrate ports, know nothing about
  * pdfjs/pdf-lib (inward dependencies only).
  */
-import type { EventSink, PdfInspector, RobustnessEvaluator, WatermarkEmbedder, WatermarkRemover } from "@/domain/watermark/ports";
-import type { StreamEvent } from "@/domain/watermark/events";
+import type { EventSink, PdfInspector, RobustnessEvaluator, WatermarkEmbedder, WatermarkRemover } from "@/application/ports";
+import type { StreamEvent } from "@/application/pipelineEvents";
 import { bytesToBase64 } from "./base64";
 import type {
   AnalysisReport,

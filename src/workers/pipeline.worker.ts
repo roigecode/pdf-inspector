@@ -11,8 +11,8 @@
  * Error semantics mirror the old server's ndjsonStream: a failed run emits
  * { type: "error" } followed by { type: "done" } — never an uncaught crash.
  */
-import type { EventSink } from "@/domain/watermark/ports";
-import type { StreamEvent } from "@/domain/watermark/events";
+import type { EventSink } from "@/application/ports";
+import type { StreamEvent } from "@/application/pipelineEvents";
 import {
   decompilePdf,
   deobfuscatePdf,

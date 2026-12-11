@@ -20,7 +20,7 @@ import {
   PDFRawStream,
   decodePDFRawStream,
 } from "pdf-lib";
-import type { EventSink, WatermarkRemover } from "@/domain/watermark/ports";
+import type { EventSink, WatermarkRemover } from "@/application/ports";
 import type { RemovalSummary, WatermarkClass } from "@/domain/watermark/model";
 import { asPDFDict } from "./pdfObjects";
 import { bytesToLatin1, latin1ToBytes } from "./contentStream";

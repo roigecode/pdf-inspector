@@ -1,18 +1,19 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { StreamEvent } from "@/domain/watermark/events";
+import type { StreamEvent } from "@/application/pipelineEvents";
 import type {
   AnalysisReport,
   Quad,
   WatermarkFinding,
 } from "@/domain/watermark/model";
-import { runPipeline, type PipelineCommand } from "@/lib/pipelineClient";
-import { base64ToBytes, downloadBytes, formatBytes } from "@/lib/download";
-import { mergeFinding, upsertFeedItem, type FeedItem } from "@/lib/feed";
+import { runPipeline, type PipelineCommand } from "@/infrastructure/worker/PipelineWorkerClient";
+import { base64ToBytes } from "@/application/base64";
+import { downloadBytes, formatBytes } from "@/components/browserFiles";
+import { mergeFinding, upsertFeedItem, type FeedItem } from "@/components/decompiler/feedState";
 import Dropzone from "./Dropzone";
 import PdfViewer from "./PdfViewer";
-import DecompilerFeed from "./DecompilerFeed";
+import DecompilerFeed from "./decompiler/DecompilerFeed";
 import VSplitter from "./VSplitter";
 import HSplitter from "./HSplitter";
 import FindingsPanel from "./FindingsPanel";

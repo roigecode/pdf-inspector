@@ -7,11 +7,10 @@ import type {
   OperatorTrace,
   RemovalSummary,
   WatermarkFinding,
-} from "./model";
+} from "@/domain/watermark/model";
 
 /**
- * Events streamed to the client as NDJSON while a use case runs.
- * The frontend renders these as the live "decompiler feed".
+ * Application progress and result messages consumed by the UI and worker transport.
  */
 export type StreamEvent =
   | { type: "status"; stage: string; message: string }

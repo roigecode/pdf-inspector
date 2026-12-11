@@ -15,8 +15,8 @@
  */
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import type { AttackAttempt, WatermarkClass } from "@/domain/watermark/model";
-import type { EventSink, RobustnessEvaluator, WatermarkRemover } from "@/domain/watermark/ports";
-import { loadPdfjs, openDocument, createCanvas } from "./pdfjsBrowser";
+import type { EventSink, RobustnessEvaluator, WatermarkRemover } from "@/application/ports";
+import { loadPdfjs, openDocument, createCanvas } from "./PdfJsWorkerRuntime";
 import { bytesToLatin1, tiledStringCensus } from "./contentStream";
 import { bitsToString, dotPositions, idBits, readDots } from "./forensics";
 

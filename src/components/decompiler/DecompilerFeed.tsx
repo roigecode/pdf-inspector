@@ -10,9 +10,9 @@ import type {
   RemovalSummary,
   WatermarkFinding,
 } from "@/domain/watermark/model";
-import type { FeedItem } from "@/lib/feed";
-import { formatBytes } from "@/lib/download";
-import { ClassBadge, RemovabilityBadge, StageChip } from "./badges";
+import type { FeedItem } from "@/components/decompiler/feedState";
+import { formatBytes } from "@/components/browserFiles";
+import { ClassBadge, RemovabilityBadge, StageChip } from "../badges";
 
 /**
  * The live decompiler feed — one row per streamed event, auto-scrolling like

@@ -1,18 +1,18 @@
-import type { StreamEvent } from "./events";
+import type { StreamEvent } from "./pipelineEvents";
 import type {
   AnalysisReport,
   AttackAttempt,
   ObfuscationSpec,
   RemovalSummary,
   WatermarkClass,
-} from "./model";
+} from "@/domain/watermark/model";
 
-/** Driven port: anything the use cases can emit progress through. */
+/** Driven (output) port for progress and result messages. */
 export interface EventSink {
   emit(event: StreamEvent): void;
 }
 
-/** Driving port: deep structural decompilation of a PDF. */
+/** Driven (output) port for inspecting a PDF. */
 export interface PdfInspector {
   inspect(
     pdf: Uint8Array,
@@ -21,7 +21,7 @@ export interface PdfInspector {
   ): Promise<AnalysisReport>;
 }
 
-/** Driving port: removes watermark classes that are operator-level removable. */
+/** Driven (output) port for removing selected watermark structures. */
 export interface WatermarkRemover {
   remove(
     pdf: Uint8Array,
@@ -35,12 +35,12 @@ export interface WatermarkRemover {
   ): Promise<{ bytes: Uint8Array; summary: RemovalSummary }>;
 }
 
-/** Driving port: embeds a layered, removal-resistant watermark. */
+/** Driven (output) port for embedding a layered watermark. */
 export interface WatermarkEmbedder {
   embed(pdf: Uint8Array, spec: ObfuscationSpec, sink: EventSink): Promise<Uint8Array>;
 }
 
-/** Driving port: attacks a watermarked file from several independent families. */
+/** Driven (output) port for evaluating watermark robustness. */
 export interface RobustnessEvaluator {
   evaluate(
     clean: Uint8Array,

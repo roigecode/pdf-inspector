@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import type { Quad } from "@/domain/watermark/model";
-import { openPdf } from "@/lib/pdfjsClient";
+import { openPdf } from "@/infrastructure/pdf/PdfJsViewerDocument";
 
 /**
  * Renders every page of a local PDF (Uint8Array) to canvas and optionally

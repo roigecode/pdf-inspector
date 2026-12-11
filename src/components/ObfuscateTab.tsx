@@ -1,14 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { StreamEvent } from "@/domain/watermark/events";
+import type { StreamEvent } from "@/application/pipelineEvents";
 import type { AttackReport, ObfuscationProfile } from "@/domain/watermark/model";
-import { runPipeline } from "@/lib/pipelineClient";
-import { base64ToBytes, downloadBytes, formatBytes } from "@/lib/download";
-import type { FeedItem } from "@/lib/feed";
+import { runPipeline } from "@/infrastructure/worker/PipelineWorkerClient";
+import { base64ToBytes } from "@/application/base64";
+import { downloadBytes, formatBytes } from "@/components/browserFiles";
+import type { FeedItem } from "@/components/decompiler/feedState";
 import Dropzone from "./Dropzone";
 import PdfViewer from "./PdfViewer";
-import DecompilerFeed from "./DecompilerFeed";
+import DecompilerFeed from "./decompiler/DecompilerFeed";
 import VSplitter from "./VSplitter";
 import HSplitter from "./HSplitter";
 import FieldGuide from "./FieldGuide";
