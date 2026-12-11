@@ -13,6 +13,11 @@ Full-stack TypeScript app (Next.js 16 · React 19) with a DDD / hexagonal core. 
 computation runs client-side** — in a Web Worker with WASM codecs — so documents never leave
 the user's machine. There is no backend, no login and no configuration: clone, install, run. The original Python prototype lives in `scripts/`.
 
+> **Educational and research use only.** This software is provided as is, without warranty,
+> and the author accepts no liability for any damage or misuse. Only process documents you
+> own or are explicitly authorized to modify. See
+> [Responsible use and liability waiver](#responsible-use-and-liability-waiver).
+
 ## Quick start
 
 ```bash
@@ -181,7 +186,35 @@ uv run test.py remove  in.pdf out.pdf --types annotation,ocg,xobject,content
 uv run test.py clean   in.pdf out.pdf
 ```
 
-Use this tool only on documents you own or are authorized to modify.
+## Responsible use and liability waiver
+
+pdf-inspector exists for **education and research** on how PDF watermarks are built, how
+they fail, and how to make document marking more robust. By using, copying, modifying or
+distributing this software you agree to the following:
+
+1. **Authorized use only.** Use it only on documents you own, or that you have explicit
+   permission from the rights holder to analyze or modify. Removing or altering watermarks,
+   copyright notices or rights-management information from material you are not entitled
+   to modify may be unlawful in your jurisdiction (for example under copyright and
+   anti-circumvention laws). You alone are responsible for making sure your use is legal.
+2. **No facilitation of infringement or fraud.** Do not use it to infringe copyright, evade
+   licensing or attribution, leak confidential material, forge or tamper with documents,
+   or deceive anyone about a document's origin or integrity.
+3. **No warranty.** The software is provided "as is", without warranty of any kind, express
+   or implied, including merchantability, fitness for a particular purpose,
+   non-infringement, accuracy, or that a watermark it embeds or removes will behave as
+   described. Results can be wrong or incomplete; always keep the original document.
+4. **No liability.** To the maximum extent permitted by law, the author and contributors
+   are not liable for any direct, indirect, incidental, special, consequential or punitive
+   damages, data loss, legal claims or other liability arising from the use, misuse or
+   inability to use this software, even if advised of the possibility of such damages.
+5. **Indemnity.** You agree to hold the author and contributors harmless from any claim
+   arising from your use of the software or your breach of these terms.
+6. **Not legal advice.** Nothing in this repository is legal advice. If you are unsure
+   whether a use is permitted, consult a qualified lawyer before proceeding.
+
+This section supplements the [MIT License](LICENSE); where they overlap, the stricter
+disclaimer applies.
 
 ## License
 
