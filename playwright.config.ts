@@ -1,12 +1,16 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
-// Load AUTH_USERNAME/AUTH_PASSWORD (and friends) the same way Next does. The
-// file is optional — dev defaults (admin / pdf-inspector) apply without it.
+// Load AUTH_* the same way Next does. Without .env.local, generate throwaway
+// credentials for this run (the app has no built-in defaults).
 try {
   process.loadEnvFile(".env.local");
 } catch {
-  /* no .env.local — fall through to dev defaults */
+  /* no .env.local */
 }
+process.env.AUTH_USERNAME ||= "e2e";
+process.env.AUTH_PASSWORD ||= randomBytes(16).toString("hex");
+process.env.AUTH_SECRET ||= randomBytes(32).toString("hex");
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -34,6 +38,11 @@ export default defineConfig({
   webServer: {
     command: "npm run start -- -p 3100",
     url: "http://127.0.0.1:3100/login",
+    env: {
+      AUTH_USERNAME: process.env.AUTH_USERNAME,
+      AUTH_PASSWORD: process.env.AUTH_PASSWORD,
+      AUTH_SECRET: process.env.AUTH_SECRET,
+    },
     reuseExistingServer: true,
     timeout: 180_000,
   },

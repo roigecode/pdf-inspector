@@ -77,6 +77,12 @@ class OffscreenCanvasFactory {
     pair.canvas = null;
     pair.context = null;
   }
+
+  // pdf.js >= 6.5 resolves the render target via the factory. An OffscreenCanvas
+  // that already has a 2d context returns that same context.
+  getNoAlphaContext(canvas: OffscreenCanvas) {
+    return canvas.getContext("2d", { alpha: false, willReadFrequently: true })!;
+  }
 }
 
 /**

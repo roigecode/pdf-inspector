@@ -1,7 +1,8 @@
 import { expect, test as setup } from "@playwright/test";
 
-const username = process.env.AUTH_USERNAME ?? "admin";
-const password = process.env.AUTH_PASSWORD ?? "pdf-inspector";
+// Set (or generated) by playwright.config.ts.
+const username = process.env.AUTH_USERNAME!;
+const password = process.env.AUTH_PASSWORD!;
 
 setup("authenticate via the login form", async ({ page }) => {
   await page.goto("/login");

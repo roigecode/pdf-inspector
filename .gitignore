@@ -17,6 +17,7 @@
 # staged client-side assets (scripts/copy-pdfjs-assets.mjs)
 /public/pdfjs/
 /public/fonts/
+/public/pdf.worker.min.mjs
 # generated demo file (scripts/make-sample.mjs; test:e2e regenerates it)
 /public/sample-watermarked.pdf
 

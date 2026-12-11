@@ -10,6 +10,7 @@
  *   public/pdfjs/iccs            ICC color profiles
  *   public/pdfjs/wasm            JPX/JBIG2/OpenJPEG wasm decoders
  *   public/fonts/DejaVuSans.ttf  watermark font for canvas fillText in the worker
+ *   public/pdf.worker.min.mjs    pdf.js worker; must match the installed API version
  *
  * Wired as `predev` / `prebuild`; the targets are gitignored build artifacts.
  */
@@ -21,6 +22,7 @@ const copies = [
   ["node_modules/pdfjs-dist/iccs", "public/pdfjs/iccs"],
   ["node_modules/pdfjs-dist/wasm", "public/pdfjs/wasm"],
   ["assets/fonts/DejaVuSans.ttf", "public/fonts/DejaVuSans.ttf"],
+  ["node_modules/pdfjs-dist/build/pdf.worker.min.mjs", "public/pdf.worker.min.mjs"],
 ];
 
 for (const [src, dest] of copies) {

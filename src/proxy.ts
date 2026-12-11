@@ -3,8 +3,7 @@
  * Every page and API route requires a valid session cookie, except the login
  * page, the auth endpoints, build-static assets, and the icon/link-preview
  * card (social crawlers can't authenticate, and neither carries user data).
- * Public/ assets (sample PDF, pdf.js worker) stay behind auth — they carry
- * personal data.
+ * Public/ assets (sample PDF, pdf.js worker) stay behind auth too.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/interfaces/http/session";

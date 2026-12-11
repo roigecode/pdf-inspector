@@ -29,13 +29,15 @@ The app sits behind a login page (Next.js 16 `proxy` request gate + HMAC-signed 
 cookie). Credentials come from env — copy `.env.example` to `.env.local`:
 
 ```bash
-AUTH_USERNAME=admin
+AUTH_USERNAME=change-me
 AUTH_PASSWORD=change-me
-# AUTH_SECRET=some-long-random-string   # optional signing key
+AUTH_SECRET=<at least 32 random chars: openssl rand -hex 32>
 ```
 
-Dev defaults are `admin` / `pdf-inspector` when unset — change them before deploying.
+All three are required. There are no built-in defaults: if any is missing (or the secret is
+shorter than 32 characters) login returns 503 and every gated route stays locked.
 On Vercel, set the same names in Project → Settings → Environment Variables.
+`npm run test:e2e` generates throwaway credentials when `.env.local` is absent.
 Every route (pages, API, `public/` assets) requires the session except `/login` and
 `/api/auth/*`.
 
@@ -201,3 +203,7 @@ uv run test.py clean   in.pdf out.pdf
 ```
 
 Use this tool only on documents you own or are authorized to modify.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled `assets/fonts/DejaVuSans.ttf` is under the DejaVu Fonts license ([assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt)).

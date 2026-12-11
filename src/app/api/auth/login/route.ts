@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
+  authConfig,
   createSessionToken,
   credentialsMatch,
 } from "@/interfaces/http/session";
@@ -19,6 +20,9 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: "invalid request" }, { status: 400 });
   }
 
+  if (!authConfig()) {
+    return NextResponse.json({ error: "auth not configured" }, { status: 503 });
+  }
   if (!(await credentialsMatch(body.username, body.password))) {
     return NextResponse.json({ error: "invalid credentials" }, { status: 401 });
   }

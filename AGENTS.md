@@ -4,7 +4,7 @@
 PDF watermark reverse-engineering lab. Next.js 16 (App Router) + React 19 + TypeScript strict + Tailwind v4. **All PDF computation runs client-side** (Web Worker + WASM) — the server only serves pages/assets and auth, so hosting fits any free tier (user PDFs never leave the machine).
 
 ## Commands
-- `npm run dev` — dev server (login: dev defaults `admin` / `pdf-inspector`, or `AUTH_USERNAME`/`AUTH_PASSWORD` env)
+- `npm run dev` — dev server (login needs `AUTH_USERNAME`/`AUTH_PASSWORD`/`AUTH_SECRET` in `.env.local`; no defaults, auth fails closed)
 - `npm run build` / `npm run lint` / `npx tsc --noEmit` — must all pass before committing
 - `npm run test:e2e` — Playwright e2e against a prod build (auth → decompile → deobfuscate → obfuscate raster+vector, byte-level assertions on the downloads). `npm run test:e2e:slow` adds the 10-page stress. Chromium install once: `npx playwright install chromium`
 - `node scripts/make-sample.mjs [clean.pdf] ["Name"] ["email"]` — regenerate `public/sample-watermarked.pdf` (naive breakable stamp for the Deobfuscate demo; `test:e2e` runs it automatically)
