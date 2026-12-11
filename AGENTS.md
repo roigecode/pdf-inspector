@@ -1,21 +1,20 @@
 # AGENTS.md — pdf-inspector
 
 ## What this is
-PDF watermark reverse-engineering lab. Next.js 16 (App Router) + React 19 + TypeScript strict + Tailwind v4. **All PDF computation runs client-side** (Web Worker + WASM) — the server only serves pages/assets and auth, so hosting fits any free tier (user PDFs never leave the machine).
+PDF watermark reverse-engineering lab. Next.js 16 (App Router) + React 19 + TypeScript strict + Tailwind v4. **All PDF computation runs client-side** (Web Worker + WASM) — the server only serves pages and static assets (no backend, no auth), so hosting fits any free tier (user PDFs never leave the machine).
 
 ## Commands
-- `npm run dev` — dev server (login needs `AUTH_USERNAME`/`AUTH_PASSWORD`/`AUTH_SECRET` in `.env.local`; no defaults, auth fails closed)
+- `npm run dev` — dev server, no configuration needed
 - `npm run build` / `npm run lint` / `npx tsc --noEmit` — must all pass before committing
-- `npm run test:e2e` — Playwright e2e against a prod build (auth → decompile → deobfuscate → obfuscate raster+vector, byte-level assertions on the downloads). `npm run test:e2e:slow` adds the 10-page stress. Chromium install once: `npx playwright install chromium`
+- `npm run test:e2e` — Playwright e2e against a prod build (decompile → deobfuscate → obfuscate raster+vector, byte-level assertions on the downloads). `npm run test:e2e:slow` adds the 10-page stress. Chromium install once: `npx playwright install chromium`
 - `node scripts/make-sample.mjs [clean.pdf] ["Name"] ["email"]` — regenerate `public/sample-watermarked.pdf` (naive breakable stamp for the Deobfuscate demo; `test:e2e` runs it automatically)
 - `cd scripts && uv sync && uv run test.py analyze in.pdf` — Python prototype CLI
 
 ## Architecture (DDD / hexagonal — keep the direction)
 UI tabs → `src/lib/pipelineClient.ts` → `src/workers/pipeline.worker.ts` (composition root) → `application/useCases` → `domain/ports` ← `infrastructure` adapters.
-The domain layer (`src/domain`) must never import Next.js, pdf-lib, pdfjs or platform APIs — types only. New capabilities go behind a port; adapters are interchangeable. UI ↔ worker messages carry the same `StreamEvent` union the old NDJSON stream used (`src/domain/watermark/events.ts`) — extend it there, not ad-hoc. Server API surface: `/api/auth/*` only.
+The domain layer (`src/domain`) must never import Next.js, pdf-lib, pdfjs or platform APIs — types only. New capabilities go behind a port; adapters are interchangeable. UI ↔ worker messages carry the same `StreamEvent` union the old NDJSON stream used (`src/domain/watermark/events.ts`) — extend it there, not ad-hoc. There are no API routes; keep it that way.
 
 ## Conventions
-- Auth: `src/proxy.ts` gate + HMAC cookie (`src/interfaces/http/session.ts`); credentials via `AUTH_USERNAME`/`AUTH_PASSWORD`/`AUTH_SECRET` env. Never commit `.env`/`.env.local` (`.env.example` is the template).
 - Theme: semantic CSS vars in `globals.css` (`bg-(--bg)` etc.) — no hardcoded palette classes in components.
 - pdfjs in the browser: `src/infrastructure/pdf/pdfjsBrowser.ts` (pipeline worker: OffscreenCanvas factory, no-FontFace glyph rendering, `bytes.slice()` — pdfjs detaches buffers) and `src/lib/pdfjsClient.ts` (main-thread viewer). Bundled `standard_fonts`/`cmaps`/`iccs`/`wasm` are staged to `public/pdfjs/` by `scripts/copy-pdfjs-assets.mjs` (`predev`/`prebuild`, gitignored) and referenced by absolute URL in both bootstraps — keep them in sync or base-14 fonts/CJK/ICC silently degrade. pdf-lib streams are `PDFStream`, not `PDFDict` — normalize with `asPDFDict`. Inside the worker pdf.js runs in fake-worker mode (nested-worker spawn fails under the bundled worker runtime — expected; the "Setting up fake worker" console warning is benign).
 - Raster pipeline (`LayeredWatermarkEmbedder.embedRaster`, all in the worker): pdf.js renders at 2× supersample onto OffscreenCanvas → Lanczos-3 shrink to 300 DPI via `@jsquash/resize` (WASM) → mark + stego dots drawn *after* the shrink (watermark font = DejaVuSans FontFace from `/fonts/`, staged by the copy script) → per-page codec: lossless Flate (pako level 9 — same zlib format as Node's deflateSync) unless >2× the JPEG, else JPEG q97 4:4:4 via `@jsquash/jpeg` (mozjpeg WASM: `chroma_subsample: 1` + `auto_subsample: false` + `progressive: false` — 0 aborts the encoder, auto_subsample silently downgrades to 4:2:0, progressive DCT is rejected by strict PDF consumers). Never use `canvas.toBlob`/`convertToBlob` JPEG for output pages — locked to 4:2:0 chroma even at q100 (smears colored text, blurs stego dots). Hi-res canvas capped at 40 Mpx (`RASTER_MAX_PIXELS`).

@@ -4,9 +4,6 @@
  * directions the lab works in (strip a watermark, then re-embed one that
  * survives). Crawlers execute no JS, so this is baked here rather than
  * screenshotted from the live UI.
- *
- * Must stay reachable without auth — see the matcher in src/proxy.ts. It
- * carries no user data, only the product's own chrome.
  */
 import { ImageResponse } from "next/og";
 

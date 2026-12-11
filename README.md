@@ -11,8 +11,7 @@ a mark engineered to survive the very attacks this tool performs.
 
 Full-stack TypeScript app (Next.js 16 · React 19) with a DDD / hexagonal core. **Every PDF
 computation runs client-side** — in a Web Worker with WASM codecs — so documents never leave
-the user's machine and hosting is just static files plus a thin auth gate (deploys free on
-Vercel). The original Python prototype lives in `scripts/`.
+the user's machine. There is no backend, no login and no configuration: clone, install, run. The original Python prototype lives in `scripts/`.
 
 ## Quick start
 
@@ -22,24 +21,6 @@ npm run dev          # http://localhost:3000
 ```
 
 A sample watermarked PDF is bundled ("Load sample file" in the UI).
-
-### Auth
-
-The app sits behind a login page (Next.js 16 `proxy` request gate + HMAC-signed session
-cookie). Credentials come from env — copy `.env.example` to `.env.local`:
-
-```bash
-AUTH_USERNAME=change-me
-AUTH_PASSWORD=change-me
-AUTH_SECRET=<at least 32 random chars: openssl rand -hex 32>
-```
-
-All three are required. There are no built-in defaults: if any is missing (or the secret is
-shorter than 32 characters) login returns 503 and every gated route stays locked.
-On Vercel, set the same names in Project → Settings → Environment Variables.
-`npm run test:e2e` generates throwaway credentials when `.env.local` is absent.
-Every route (pages, API, `public/` assets) requires the session except `/login` and
-`/api/auth/*`.
 
 The UI ships dark by default with a light/dark theme toggle in the sidebar (persisted in
 `localStorage`, no flash-of-wrong-theme).
@@ -67,8 +48,6 @@ src/                       # the app (frontend + client-side pipeline)
 │   └── pdfjsBrowser.ts          # pdfjs-in-a-worker bootstrap (OffscreenCanvas factory)
 ├── workers/pipeline.worker.ts   # composition root: runs the use cases off the main thread
 ├── lib/pipelineClient.ts        # main-thread worker client (runPipeline)
-├── interfaces/http/session.ts   # HMAC session cookie (the only server logic left)
-├── app/api/auth/*               # login/logout routes — the entire server API surface
 ├── app/ + components/ + lib/    # the UI (sidebar: Deobfuscate / Obfuscate)
 tests/
 └── e2e/ + helpers/        # Playwright e2e (prod build) + Node-side byte assertions
@@ -82,7 +61,7 @@ idea pdfjs, pdf-lib or HTTP exist.
 **Real-time without a backend:** progress events stream over `postMessage` from the
 pipeline worker — the same `StreamEvent` union that used to travel as NDJSON over HTTP.
 Everything is stateless: results come back as base64 events, so there is no storage to
-provision and nothing to clean up. The only server compute left is login (HMAC cookie).
+provision and nothing to clean up.
 
 ## The six watermark classes (and the attack each one falls to)
 
@@ -167,7 +146,7 @@ marks are provably removable) · EFF printer yellow dots · Locklizard/Digify ve
 ## Testing
 
 ```bash
-npm run test:e2e        # prod build + Playwright: auth, decompile, deobfuscate, obfuscate
+npm run test:e2e        # prod build + Playwright: decompile, deobfuscate, obfuscate
 npm run test:e2e:slow   # adds the 10-page mixed text/photo raster stress
 ```
 

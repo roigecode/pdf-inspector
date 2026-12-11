@@ -59,15 +59,6 @@ export default function Sidebar({
 
       <div className="mt-auto border-t border-(--border) px-4 py-3">
         <ThemeToggle />
-        <button
-          onClick={async () => {
-            await fetch("/api/auth/logout", { method: "POST" });
-            window.location.href = "/login";
-          }}
-          className="mt-2 w-full rounded-md border border-(--border) px-2.5 py-1.5 font-mono text-[10px] text-(--text-faint) transition-colors hover:border-(--border-strong) hover:text-(--text)"
-        >
-          ⏻ log out
-        </button>
       </div>
     </aside>
   );
