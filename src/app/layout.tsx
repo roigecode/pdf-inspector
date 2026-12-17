@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 const title = "PDF Inspector";
-const description = "Explore the layers of a PDF, locate watermarks, and test removal or embedding in your browser.";
+const description = "Trace a watermark from the page to its bytes and remove it. Add a watermark that's harder to remove and test it in your browser.";
 const host = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
 const metadataBase = new URL(process.env.SITE_URL || (host ? `https://${host}` : "http://localhost:3000"));
 const image = {
