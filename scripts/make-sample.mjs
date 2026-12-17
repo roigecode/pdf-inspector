@@ -6,7 +6,7 @@
  * the same breakable pattern the Deobfuscate tab teaches you to defeat.
  * Usage: node scripts/make-sample.mjs [clean.pdf] ["Name"] ["email"]
  */
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import { rgb, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [src = "public/test_document_original.pdf", name = "Jane Doe", email = "jane.doe@example.com"] =
@@ -71,3 +71,40 @@ for (const page of doc.getPages()) {
 
 writeFileSync("public/sample-watermarked.pdf", await doc.save());
 console.log(`wrote public/sample-watermarked.pdf — naive tiled stamp "${name}" / "${email}" (20 tiles/page)`);
+
+// The map compares two real copies of one report. Keep the tiled fixture above
+// separate so the CLI can still stamp an arbitrary input.
+const report = await PDFDocument.create();
+const page = report.addPage([540, 680]);
+const bold = report.embedStandardFont("Helvetica-Bold");
+const regular = report.embedStandardFont("Helvetica");
+const label = (text, x, y, size, font = regular) => page.drawText(text, { x, y, size, font });
+const rule = (y) => page.drawRectangle({ x: 42, y, width: 456, height: 1 });
+label("PRESS   /   01", 42, 628, 12, bold);
+label("PRODUCTION REPORT", 361, 628, 12);
+rule(612);
+label("Print volume", 40, 547, 50, bold);
+label("January to September   /   Copies per month", 43, 517, 16);
+label("The press produced 980 copies in September, its highest monthly", 42, 454, 15);
+label("total this year. Output more than doubled since April.", 42, 431, 15);
+const counts = [240, 430, 380, 460, 520, 660, 850, 720, 980];
+for (const [i, count] of counts.entries()) {
+  const x = 46 + i * 51;
+  page.drawRectangle({ x, y: 160, width: 39, height: count / 5, color: rgb(.48,.73,.63) });
+  label(String(count), x + 6, 168 + count / 5, 15, bold);
+  label(["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep"][i], x + 7, 136, 13);
+}
+rule(159);
+rule(86);
+label("TOTAL COPIES", 42, 56, 13, bold);
+label(counts.reduce((a, b) => a + b).toLocaleString("en-US"), 430, 52, 24, bold);
+writeFileSync("public/print-run.pdf", await report.save());
+
+const resources = page.node.Resources();
+ensureDict(resources, "Font").set(PDFName.of("Stamp"), bold.ref);
+ensureDict(resources, "ExtGState").set(PDFName.of("Fade"), report.context.obj({ Type: "ExtGState", ca: 0.63 }));
+const stamps = [132, 373].map(y =>
+  `q /Fade gs 0.05 g BT /Stamp 105 Tf 0.866 0.5 -0.5 0.866 135 ${y} Tm (DRAFT) Tj ET Q\n`,
+).join("");
+page.node.addContentStream(report.context.register(report.context.flateStream(stamps)));
+writeFileSync("public/print-run-draft.pdf", await report.save());

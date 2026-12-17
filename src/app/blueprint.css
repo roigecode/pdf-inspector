@@ -126,9 +126,11 @@
 .assembly:active { cursor: grabbing; }
 .plane:hover .skin, .leader:hover { color: var(--text); stroke-width: 2; }
 .plane:hover .skin { fill-opacity: .88; }
-.plane, .leader { cursor: pointer; }
+.plane, .leader, .direction { cursor: pointer; }
+.assembly [role="button"]:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.direction:is(:hover, :focus-visible) { color: var(--text); }
 .plane:not(:hover) .skin { fill-opacity: .94; }
-.page-ink { filter: invert(1) sepia(1) hue-rotate(85deg) saturate(2) brightness(2.8); }
+.page-ink { filter: invert(1) sepia(1) hue-rotate(85deg) saturate(3) brightness(1.04); }
 [data-theme="light"] .page-ink { filter: contrast(1.2); }
 .map-caption { font-size: 11px; min-height: 38px; color: var(--text-faint); }
 .map-caption i { color: var(--signal); font-style: normal; }
@@ -199,7 +201,7 @@
 .byte-table mark { background: var(--signal); color: var(--plate); }
 .source-note { font-size: 11px; margin-top: 12px; }
 
-.lab button, .file-open, .plane .skin, .plane, .leader {
+.lab button, .file-open, .plane .skin, .plane, .leader, .direction {
   transition: background-color .2s ease-in-out, color .2s ease-in-out, stroke .2s ease-in-out, fill-opacity .2s ease-in-out;
 }
 @keyframes reveal {
@@ -315,5 +317,5 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .plane { animation: separate .6s ease-in-out; }
-  .leader { animation: reveal .32s .28s ease-in-out backwards; }
+  .leader, .direction { animation: reveal .32s .28s ease-in-out backwards; }
 }

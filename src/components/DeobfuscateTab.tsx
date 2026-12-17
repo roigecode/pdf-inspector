@@ -18,9 +18,11 @@ import VSplitter from "./VSplitter";
 import HSplitter from "./HSplitter";
 import FindingsPanel from "./FindingsPanel";
 import Blueprint from "./blueprint/Blueprint";
+import type { Comparison } from "./blueprint/layers";
 import { ClassBadge } from "./badges";
 
 interface LoadedFile {
+  comparison?: Comparison;
   name: string;
   bytes: Uint8Array;
 }
@@ -171,8 +173,8 @@ export default function DeobfuscateTab({
     }
   }
 
-  const startFile = (name: string, bytes: Uint8Array) => {
-    setFile({ name, bytes });
+  const startFile = (name: string, bytes: Uint8Array, comparison?: Comparison) => {
+    setFile({ name, bytes, comparison });
     void run(name, bytes, "decompile", {}, true);
   };
 
@@ -199,7 +201,7 @@ export default function DeobfuscateTab({
 
   if (!file) {
     return active ? (
-      <Dropzone title="Drop a PDF to decompile it" sample="sample-watermarked.pdf" onFile={onFile} onSample={startFile} />
+      <Dropzone title="Drop a PDF to decompile it" sample="marked" onFile={onFile} onSample={startFile} />
     ) : null;
   }
 
@@ -250,7 +252,8 @@ export default function DeobfuscateTab({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto bg-(--viewer)">
-          {viewMode === "map" && report && <Blueprint report={report} bytes={file.bytes}/>}
+          {viewMode === "map" && report && <Blueprint report={report} bytes={file.bytes}
+            comparison={result ? {kind: "removal", bytes: result.bytes, fileName: result.fileName} : file.comparison}/>}
           {(viewMode === "original" || !report) && <PdfViewer bytes={file.bytes} overlays={overlays} />}
           {viewMode === "cleaned" && result && <PdfViewer bytes={result.bytes} />}
           {viewMode === "side" && result && (

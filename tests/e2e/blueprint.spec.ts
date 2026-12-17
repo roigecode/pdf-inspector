@@ -112,3 +112,29 @@ test("layer selection distinguishes decoded operators from the raw header", asyn
   await page.getByRole("button", {name: "Reset view"}).click();
   await expect(page.getByRole("slider")).toHaveValue("90");
 });
+
+test("step 06 uses the clean report bytes and removal preserves the report", async ({page}) => {
+  const clean = new Uint8Array(readFileSync("public/print-run.pdf"));
+  const draft = new Uint8Array(readFileSync("public/print-run-draft.pdf"));
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", {name, exact: true});
+  await button("View Clean PDF").press("Enter");
+  await button("Inspect layer bytes").click();
+  const dialog = page.getByRole("dialog");
+  const firstRow = dialog.locator("code").first();
+  const trailerRow = (file: Uint8Array) => [...file.subarray(-256, -240)].map(b => b.toString(16).padStart(2,"0")).join(" ").toUpperCase();
+  await expect(firstRow).toHaveText(trailerRow(clean));
+  await dialog.getByRole("button", {name:"Marked PDF"}).click();
+  await expect(firstRow).toHaveText(trailerRow(draft));
+  await page.keyboard.press("Escape");
+  await button("Load sample file").click();
+  await button("Remove watermarks").click();
+  const output = await download(page, "Download clean PDF");
+  expect(await extractText(draft)).toContain("DRAFT");
+  expect(await extractText(output)).toEqual(await extractText(clean));
+  expect((await pixels(output)).equals(await pixels(clean))).toBe(true);
+  await button("map").click();
+  await button("View Edited PDF").press("Space");
+  await button("Inspect layer bytes").click();
+  await expect(firstRow).toHaveText(trailerRow(output));
+});

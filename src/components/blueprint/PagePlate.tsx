@@ -52,7 +52,7 @@ export default function PagePlate({ bytes, pageNo, findings }: {
       <g transform={`matrix(${preview.matrix.join(" ")})`}>
         {marks.slice(0, 250).map((q, i) =>
           <rect key={i} transform={`translate(${q.x} ${q.y}) rotate(${q.angleDeg})`} y="0"
-            width={q.w} height={q.h} fill="var(--signal)" fillOpacity=".25" stroke="var(--signal)" strokeWidth="1.5"/>
+            width={q.w} height={q.h} fill="var(--signal)" fillOpacity=".16" stroke="var(--signal)" strokeWidth="3"/>
         )}
       </g>
     </svg> : <text x="45" y="205">{failed ? "Preview unavailable" : "Rendering…"}</text>}

@@ -14,7 +14,7 @@ const GUIDE: Array<{ cls: string; line: string }> = [
 export default function FieldGuide() {
   return (
     <>
-      <p>Select a numbered layer to inspect it. The diamond flags a finding. Open HEX to see the bytes and their source.</p>
+      <p>Select a numbered layer to inspect it. A diamond marks a finding. Use the arrows to inspect either PDF. Open HEX to see the selected bytes and their source.</p>
       <dl className="guide-list">
         {GUIDE.map((g) => (
           <div key={g.cls} className="leading-snug">

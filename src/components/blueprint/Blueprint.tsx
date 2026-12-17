@@ -3,7 +3,7 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AnalysisReport } from "@/domain/watermark/model";
 import Assembly from "./Assembly";
-import { hex, layers, names, type Layer } from "./layers";
+import { hex, layers, type Comparison, type Layer } from "./layers";
 
 function ByteWindow({ layer }: { layer: Layer }) {
   const [offset, setOffset] = useState(0);
@@ -40,7 +40,7 @@ function HexInspector({ data, index, select }: { data: Layer[]; index: number; s
   const layer = data[index];
   return <>
     <button className="layer-readout" onClick={() => dialog.current?.showModal()} aria-label="Inspect layer bytes">
-      <span><strong>0{index+1} / {names[index]}</strong><span className="hex-link">HEX ↗</span></span>
+      <span><strong>0{index+1} / {layer.name}</strong><span className="hex-link">HEX ↗</span></span>
       <span className="readout-detail">{layer.marks.length ? "◆ " + layer.marks.join(" · ") : layer.description}</span>
     </button>
     <dialog className="lab-dialog" ref={dialog} aria-label="Hex inspector" onClick={e => {
@@ -49,7 +49,7 @@ function HexInspector({ data, index, select }: { data: Layer[]; index: number; s
       <div>
         <div className="dialog-head"><h2>Hex inspector</h2><button onClick={() => dialog.current?.close()} aria-label="Close hex inspector">×</button></div>
         <div className="hex-tabs">
-          {names.map((name, i) => <button key={name} aria-pressed={index === i} onClick={() => select(i)}>{name}</button>)}
+          {data.map(({name}, i) => <button key={name} aria-pressed={index === i} onClick={() => select(i)}>{name}</button>)}
         </div>
         <p>{layer.description}</p>
         {layer.marks.length > 0 && <p className="operator">◆ {layer.marks.join(" · ")}</p>}
@@ -57,6 +57,7 @@ function HexInspector({ data, index, select }: { data: Layer[]; index: number; s
         <p className="source-note">
           {index === 1 || index === 2 ? "Offsets refer to this normalized dictionary excerpt. The source object may be compressed."
             : index === 3 ? "Offsets refer to the selected stream. The window shows up to 512 bytes."
+            : index === 5 ? "Offsets refer to the comparison file."
             : "Offsets refer to the original PDF file."}
         </p>
       </div>
@@ -64,17 +65,18 @@ function HexInspector({ data, index, select }: { data: Layer[]; index: number; s
   </>;
 }
 
-export default function Blueprint({ report, bytes, error, actions }: {
+export default function Blueprint({ report, bytes, error, actions, comparison, startOnClean }: {
   report?: AnalysisReport; bytes?: Uint8Array; actions?: ReactNode; error?: string;
+  comparison?: Comparison; startOnClean?: boolean;
 }) {
   const id = useId();
   const [pageNo, setPageNo] = useState(1);
   const [spacing, setSpacing] = useState(90);
   const [reset, setReset] = useState(0);
-  const data = useMemo(() => report && bytes ? layers(report, bytes, pageNo) : [], [report, bytes, pageNo]);
+  const data = useMemo(() => report && bytes ? layers(report, bytes, pageNo, comparison) : [], [report, bytes, pageNo, comparison]);
   const [choice, select] = useState<number | null>(null);
   const first = data[3]?.match ? 3 : data.findIndex(l => l.marks.length > 0);
-  const index = choice ?? (first < 0 ? 0 : first);
+  const index = choice ?? (startOnClean && comparison ? 5 : Math.max(0, first));
   if (!report || !bytes) return <div className="blueprint">
     <div className="map-loading" role="status">{error || "Reading sample PDF…"}</div>
     <div key="dock" className="map-dock with-file">{actions}</div>
@@ -84,7 +86,7 @@ export default function Blueprint({ report, bytes, error, actions }: {
     <div className="map-top">
       <div className="file-label">
         {actions && <b>SAMPLE</b>}
-        <span>{report.document.fileName}</span>
+        <span>{index === 5 && comparison ? comparison.fileName : report.document.fileName}</span>
       </div>
       <div className="page-nav">
         {count > 1 && <button aria-label="Previous page" disabled={pageNo === 1} onClick={() => { setPageNo(pageNo-1); select(null); }}>←</button>}

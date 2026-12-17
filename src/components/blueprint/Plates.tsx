@@ -94,6 +94,7 @@ export const Plate = memo(function Plate({ report, bytes, pageNo, index, layer }
     case 1: return <Tree root={report.structure.root} page={page}/>;
     case 2: return <Resources page={page}/>;
     case 3: return <Packets layer={layer}/>;
+    case 5: return layer.pageBytes && <PagePlate key={pageNo} bytes={layer.pageBytes} pageNo={pageNo} findings={[]}/>;
     default: return <PagePlate key={pageNo} bytes={bytes} pageNo={pageNo} findings={report.watermarks}/>;
   }
 });

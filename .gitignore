@@ -19,6 +19,8 @@
 /public/pdf.worker.min.mjs
 # generated demo file (scripts/make-sample.mjs; test:e2e regenerates it)
 /public/sample-watermarked.pdf
+/public/print-run.pdf
+/public/print-run-draft.pdf
 
 # next.js
 /.next/

@@ -168,7 +168,7 @@ export default function ObfuscateTab({
 
   if (!file) {
     return active ? (
-      <Dropzone title="Drop a CLEAN PDF to watermark it" sample="test_document_original.pdf" onFile={onFile} onSample={startFile} />
+      <Dropzone title="Drop a CLEAN PDF to watermark it" sample="clean" onFile={onFile} onSample={startFile} />
     ) : null;
   }
 
@@ -223,7 +223,8 @@ export default function ObfuscateTab({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto bg-(--viewer)">
           {map && showResult && analysis && result ? (
-            <Blueprint report={analysis} bytes={result.bytes}/>
+            <Blueprint report={analysis} bytes={result.bytes}
+              comparison={{kind: "embedding", bytes: file.bytes, fileName: file.name}}/>
           ) : showResult && result ? (
             <PdfViewer bytes={result.bytes} />
           ) : (
@@ -477,7 +478,7 @@ function DonePanel({
           <div className="flex flex-col gap-1">
             {attack.attempts.map((a, i) => (
               <div key={i} className="flex items-center gap-2 font-mono text-[10.5px]">
-                <span className={`rounded border px-1 py-0.5 text-[9px] uppercase leading-none ${outcomeColor(a.outcome)}`}>
+                <span className={`shrink-0 rounded border px-1 py-0.5 text-[9px] uppercase leading-none ${outcomeColor(a.outcome)}`}>
                   {a.outcome}
                 </span>
                 <span className="truncate text-(--text-dim)">{a.name}</span>
