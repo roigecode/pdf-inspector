@@ -21,7 +21,7 @@ const image = {
   type: "image/png",
   width: 1280,
   height: 640,
-  alt: "Exploded PDF with highlighted content stream bytes and the corresponding marks on the rendered page",
+  alt: "Exploded PDF with the DRAFT bytes highlighted. Remove points to a clean copy of the page. Add points back to the stamped copy.",
 };
 
 export const metadata: Metadata = {

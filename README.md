@@ -2,7 +2,7 @@
 
 Explore a PDF in five layers. Select a layer to see its objects, inspect the bytes around a watermark, or compare the original and edited pages.
 
-![PDF Inspector shows a page as five separate planes. The content stream highlights the bytes for the stamp shown on the rendered page.](public/social-preview.png)
+![Five PDF layers reveal the bytes for a DRAFT stamp. The Remove arrow points to the same page without the stamp. The Add arrow points back to the marked page.](public/social-preview.png)
 
 **Deobfuscate** opens a PDF in the map. Select findings to remove, compare both versions and download a copy. **Obfuscate** embeds a raster or vector mark and runs four checks against the result. The browser processes your files locally in a worker.
 
