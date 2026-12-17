@@ -12,20 +12,22 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const DESCRIPTION =
-  "A PDF watermark reverse-engineering lab — decompile, remove, re-embed.";
+const title = "PDF Inspector";
+const description = "Explore the layers of a PDF, locate watermarks, and test removal or embedding in your browser.";
+const host = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
+const metadataBase = new URL(process.env.SITE_URL || (host ? `https://${host}` : "http://localhost:3000"));
+const image = {
+  url: new URL("/social-preview.png", metadataBase),
+  type: "image/png",
+  width: 1280,
+  height: 640,
+  alt: "Exploded PDF with highlighted content stream bytes and the corresponding marks on the rendered page",
+};
 
-// og/twitter images come from the opengraph-image.tsx file convention.
 export const metadata: Metadata = {
-  title: "pdf-inspector",
-  description: DESCRIPTION,
-  openGraph: {
-    type: "website",
-    siteName: "pdf-inspector",
-    title: "pdf-inspector",
-    description: DESCRIPTION,
-  },
-  twitter: { card: "summary_large_image", title: "pdf-inspector", description: DESCRIPTION },
+  metadataBase, title, description,
+  openGraph: { type: "website", siteName: title, title, description, url: metadataBase, images: [image] },
+  twitter: { card: "summary_large_image", title, description, images: [image] },
 };
 
 export default function RootLayout({

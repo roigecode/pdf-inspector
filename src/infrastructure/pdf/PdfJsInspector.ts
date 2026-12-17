@@ -30,6 +30,7 @@ import type {
   WatermarkFinding,
 } from "@/domain/watermark/model";
 import { loadPdfjs, openDocument, type PdfjsModule } from "./PdfJsWorkerRuntime";
+import { pageStructure } from "./pageStructure";
 import { asPDFDict } from "./pdfObjects";
 import { WATERMARK_WORD_RE, bytesToLatin1 } from "./contentStream";
 
@@ -211,6 +212,14 @@ export class PdfJsInspector implements PdfInspector {
 
     // annotations per page (annotation-class watermarks + annot actions)
     const pages = libDoc.getPages();
+    const structure: AnalysisReport["structure"] = {
+      root: libDoc.context.trailerInfo.Root?.toString() ?? "/Catalog",
+      objects: libDoc.context.enumerateIndirectObjects().length,
+      pages: [],
+    };
+    const info = asPDFDict(libDoc.context.lookup(libDoc.context.trailerInfo.Info));
+    const mark = info?.get(PDFName.of("WatermarkID"));
+    if (mark) structure.watermarkId = this.pdfStringValue(mark) ?? mark.toString();
     for (let p = 0; p < pages.length; p++) {
       const pageNo = p + 1;
       const annots = pages[p].node.lookupMaybe(PDFName.of("Annots"), PDFArray);
@@ -221,6 +230,7 @@ export class PdfJsInspector implements PdfInspector {
           const subtype = annot.get(PDFName.of("Subtype"))?.toString() ?? "";
           if (subtype === "/Watermark" || subtype === "/Stamp") {
             const contents = this.pdfStringValue(annot.get(PDFName.of("Contents")));
+            const rect = this.boxOf(annot.lookup(PDFName.of("Rect")));
             const id = `annotation:${subtype}`;
             this.mergeFinding(watermarks, {
               id,
@@ -231,7 +241,9 @@ export class PdfJsInspector implements PdfInspector {
               payload: contents,
               confidence: "certain",
               removability: "clean",
-              geometry: {},
+              geometry: rect ? { [pageNo]: [...(watermarks.get(id)?.geometry[pageNo] ?? []), {
+                x: rect[0], y: rect[1], w: rect[2] - rect[0], h: rect[3] - rect[1], angleDeg: 0,
+              }] } : {},
               evidence: {},
             });
           }
@@ -365,10 +377,14 @@ export class PdfJsInspector implements PdfInspector {
 
         // geometry for overlay highlights
         const quads = new Map<string, Quad[]>();
-        if (wmStrings.size > 0) {
+        const candidates = new Set(wmStrings);
+        for (const [text, count] of census) {
+          if (count >= 4 && text.trim().length >= 3 && /[A-Za-z]/.test(text)) candidates.add(text);
+        }
+        if (candidates.size > 0) {
           const tc = await page.getTextContent();
           for (const item of tc.items) {
-            if (!item.str || !wmStrings.has(item.str)) continue;
+            if (!item.str || !candidates.has(item.str)) continue;
             const [a, b, , , e, f] = item.transform;
             const quad: Quad = {
               x: e,
@@ -391,7 +407,7 @@ export class PdfJsInspector implements PdfInspector {
           if (text.trim().length < 3) continue;
           if (!/[A-Za-z]/.test(text)) continue;
           const q = quads.get(text) ?? [];
-          if (looksTiled(q)) {
+          if (looksTiled(q) && stampStyle(styleAt.get(showTextIdx.get(text)!) ?? {})) {
             wmStrings.add(text);
             tiers.set(text, "high");
             reasons.set(text, `grid-tiled ×${n}/page — regular offsets are the stamp fingerprint`);
@@ -449,10 +465,10 @@ export class PdfJsInspector implements PdfInspector {
             id,
             class: "ocg",
             pages: [pageNo],
-            summary: "content gated by an Optional Content Group",
-            detail: "/OC … BDC … EMC marked-content blocks — a classic 'layer' watermark that vanishes when the layer is dropped",
-            confidence: "high",
-            removability: "clean",
+            summary: "Optional content. May include ordinary layers.",
+            detail: "Removing all /OC sequences can discard ordinary artwork. Review before selecting.",
+            confidence: "medium",
+            removability: "heuristic",
             geometry: {},
             evidence: {},
           });
@@ -466,6 +482,25 @@ export class PdfJsInspector implements PdfInspector {
             pages: [pageNo],
             detail: "text render mode 3/7 (invisible text) present — often an OCR layer, sometimes a hidden tracer",
           });
+        }
+
+        const direct = new Set([...wmStrings].filter((text) => !inFormAt.get(text)));
+        const vectorPage = creator === "pdf-inspector (vector profile)" && producer === "pdf-inspector layered watermark"
+          ? pageNo - 1 : undefined;
+        const layout = pageStructure(pages[pageNo - 1], fns.length, invisibleText, direct, vectorPage);
+        structure.pages.push(layout);
+        const vector = layout.stream?.vector;
+        const artifacts = layout.stream?.artifacts;
+        if (artifacts || vector) {
+          const kind = vector ? "vector-profile" : "artifact";
+          const finding = this.mergeFinding(watermarks, {
+            id: kind, class: kind, pages: [pageNo],
+            summary: vector ? "PDF Inspector vector tiles and dots" : "Tagged pagination watermark",
+            detail: vector ? `${vector.tiles} fragmented tiles and ${vector.dots} dot operators around the original page stream` :
+              `${artifacts} /Artifact sequence(s) with /Type /Pagination and /Subtype /Watermark`,
+            confidence: "certain", removability: vector ? "clean" : "heuristic", geometry: {}, evidence: {},
+          });
+          sink.emit({type: "watermark", finding});
         }
 
         // raster heuristic: images painted but no text ops at all
@@ -547,6 +582,7 @@ export class PdfJsInspector implements PdfInspector {
     }
 
     const report: AnalysisReport = {
+      structure,
       document,
       watermarks: [...watermarks.values()],
       activeContent: active,

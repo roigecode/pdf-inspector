@@ -68,6 +68,20 @@ export function* drawnStrings(fragment: string): Generator<string> {
   }
 }
 
+/** Locate an exact text operand, including its original PDF escapes. */
+export function findTextOperator(content: string, payloads: ReadonlySet<string>) {
+  if (!payloads.size) return;
+  for (const pattern of [LITERAL_TJ_RE, HEX_TJ_RE, TJ_ARRAY_RE]) {
+    for (const token of content.matchAll(pattern)) {
+      for (const payload of drawnStrings(token[0])) {
+        if (payloads.has(payload)) {
+          return { start: token.index, end: token.index + token[0].length, payload };
+        }
+      }
+    }
+  }
+}
+
 /** Strings drawn >= minRepeat times — the repetition fingerprint of a tiled stamp. */
 export function tiledStringCensus(content: string, minRepeat = 4): Map<string, number> {
   const counts = new Map<string, number>();

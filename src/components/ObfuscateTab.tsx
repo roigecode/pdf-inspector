@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { StreamEvent } from "@/application/pipelineEvents";
-import type { AttackReport, ObfuscationProfile } from "@/domain/watermark/model";
+import type { AnalysisReport, AttackReport, ObfuscationProfile } from "@/domain/watermark/model";
 import { runPipeline } from "@/infrastructure/worker/PipelineWorkerClient";
 import { base64ToBytes } from "@/application/base64";
 import { downloadBytes, formatBytes } from "@/components/browserFiles";
@@ -12,7 +12,7 @@ import PdfViewer from "./PdfViewer";
 import DecompilerFeed from "./decompiler/DecompilerFeed";
 import VSplitter from "./VSplitter";
 import HSplitter from "./HSplitter";
-import FieldGuide from "./FieldGuide";
+import Blueprint from "./blueprint/Blueprint";
 
 interface LoadedFile {
   name: string;
@@ -30,29 +30,28 @@ const PROFILES: Array<{
   id: ObfuscationProfile;
   title: string;
   tag?: string;
-  robustness: number;
   copy: string;
 }> = [
   {
     id: "raster",
     title: "Maximum — raster burn",
     tag: "recommended",
-    robustness: 5,
-    copy: "Every page is re-rendered to pixels with the mark composited in — removal now requires inpainting over body text, i.e. destroying the document. Plus steganographic attribution dots that survive print, scan and screenshots. Trade-off: bigger file, text no longer selectable.",
+    copy: "Renders each page as an image with the watermark and attribution dots baked into the pixels. Text loses selectability and the file can grow.",
   },
   {
     id: "vector",
     title: "Balanced — vector integrated",
-    robustness: 3,
-    copy: "Payload is fragmented so no string crosses repetition-census thresholds; tiles are woven through the content stream with per-tile jittered angle/alpha/gray from a recipient-seeded PRNG. Defeats signature and census removal. Residual risk: content-aware diffing or full refry.",
+    copy: "Keeps text selectable. The app varies tile placement and splits text into fragments. PDF Inspector can recognize and remove this layout.",
   },
 ];
 
 export default function ObfuscateTab({
+  active,
   panelWidth,
   onPanelWidth,
   panelDefaultWidth,
 }: {
+  active: boolean;
   panelWidth: number;
   onPanelWidth: (w: number) => void;
   panelDefaultWidth: number;
@@ -62,6 +61,8 @@ export default function ObfuscateTab({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ResultFile | null>(null);
   const [attack, setAttack] = useState<AttackReport | null>(null);
+  const [map, setMap] = useState(false);
+  const [analysis, setAnalysis] = useState<AnalysisReport | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [configH, setConfigH] = useState(600);
 
@@ -94,6 +95,9 @@ export default function ObfuscateTab({
           { key: key("tr"), kind: "trace", page: e.page, findingId: e.findingId, ops: e.ops },
         ]);
         break;
+      case "report":
+        setAnalysis(e.report);
+        break;
       case "attack":
         setAttack(e.attack);
         setFeed((f) => [...f, { key: key("at"), kind: "attack", attack: e.attack }]);
@@ -109,7 +113,7 @@ export default function ObfuscateTab({
         setFeed((f) => [...f, { key: key("er"), kind: "error", message: e.message }]);
         break;
       default:
-        // document / watermark / active / hidden / removal / report / done —
+        // document / watermark / active / hidden / removal / done —
         // not emitted by the obfuscate command (self-attack runs silently)
         break;
     }
@@ -120,6 +124,8 @@ export default function ObfuscateTab({
     setFile({ name, bytes });
     setFeed([]);
     setResult(null);
+    setMap(false);
+    setAnalysis(null);
     setAttack(null);
     setShowResult(false);
     setBusy(false);
@@ -129,17 +135,13 @@ export default function ObfuscateTab({
     startFile(f.name, new Uint8Array(await f.arrayBuffer()));
   };
 
-  const onSample = async () => {
-    const res = await fetch("/sample-watermarked.pdf", { cache: "no-store" });
-    if (!res.ok) return;
-    startFile("sample-watermarked.pdf", new Uint8Array(await res.arrayBuffer()));
-  };
-
   const embed = async () => {
     if (!file) return;
     const runId = ++runIdRef.current;
     setFeed([]);
     setResult(null);
+    setMap(false);
+    setAnalysis(null);
     setBusy(true);
     const payloadLines = lines.map((l) => l.trim()).filter(Boolean);
     const spec = {
@@ -165,28 +167,18 @@ export default function ObfuscateTab({
   };
 
   if (!file) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-8 overflow-y-auto p-8">
-        <Dropzone
-          title="Drop a CLEAN PDF to watermark it"
-          subtitle="Embed a removal-resistant watermark, then watch the lab attack its own work: our decompiler and remover run against the result to prove the mark survives."
-          onFile={onFile}
-          onSample={onSample}
-        />
-        <div className="w-full max-w-xl">
-          <FieldGuide />
-        </div>
-      </div>
-    );
+    return active ? (
+      <Dropzone title="Drop a CLEAN PDF to watermark it" sample="test_document_original.pdf" onFile={onFile} onSample={startFile} />
+    ) : null;
   }
 
   const canEmbed = !busy && lines.some((l) => l.trim() !== "");
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1">
+    <div className="workbench embedding flex min-h-0 min-w-0 flex-1">
       {/* left: page viewer */}
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 border-b border-(--border) px-4 py-2">
+        <div className="file-bar flex items-center gap-3 border-b border-(--border) px-4 py-2">
           <span className="min-w-0 truncate font-mono text-[12px] text-(--text)">{file.name}</span>
           <span className="shrink-0 font-mono text-[10px] text-(--text-faint)">
             {formatBytes(file.bytes.length)}
@@ -200,9 +192,9 @@ export default function ObfuscateTab({
                 ].map((m) => (
                   <button
                     key={m.label}
-                    onClick={() => setShowResult(m.id)}
+                    onClick={() => { setMap(false); setShowResult(m.id); }}
                     className={`px-2.5 py-1 transition-colors ${
-                      showResult === m.id
+                      !map && showResult === m.id
                         ? "bg-(--panel-strong) text-(--text)"
                         : "text-(--text-faint) hover:text-(--text)"
                     }`}
@@ -210,6 +202,7 @@ export default function ObfuscateTab({
                     {m.label}
                   </button>
                 ))}
+                {analysis && <button className="px-2.5 py-1" aria-pressed={map} onClick={() => {setShowResult(true); setMap(true);}}>Map</button>}
               </div>
             )}
             <button
@@ -218,6 +211,8 @@ export default function ObfuscateTab({
                 setFile(null);
                 setFeed([]);
                 setResult(null);
+                setMap(false);
+                setAnalysis(null);
                 setBusy(false);
               }}
               className="rounded-md border border-emerald-400/40 bg-emerald-400/15 px-2.5 py-1 font-mono text-[10px] font-medium text-emerald-200 transition-colors hover:bg-emerald-400/25"
@@ -227,7 +222,9 @@ export default function ObfuscateTab({
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto bg-(--viewer)">
-          {showResult && result ? (
+          {map && showResult && analysis && result ? (
+            <Blueprint report={analysis} bytes={result.bytes}/>
+          ) : showResult && result ? (
             <PdfViewer bytes={result.bytes} />
           ) : (
             <PdfViewer bytes={file.bytes} />
@@ -244,7 +241,7 @@ export default function ObfuscateTab({
             attack={attack}
             profile={profile}
             onDownload={() => downloadBytes(result.fileName, result.bytes, result.mimeType)}
-            onBack={() => setShowResult(false)}
+            onBack={() => { setMap(false); setShowResult(false); }}
           />
         ) : (
           <>
@@ -276,16 +273,6 @@ export default function ObfuscateTab({
                       {p.tag}
                     </span>
                   )}
-                  <span className="ml-auto flex items-center gap-0.5" title={`robustness ${p.robustness}/5`}>
-                    {Array.from({ length: 5 }, (_, i) => (
-                      <span
-                        key={i}
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          i < p.robustness ? "bg-emerald-400" : "bg-(--text-faint)"
-                        }`}
-                      />
-                    ))}
-                  </span>
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-(--text-faint)">{p.copy}</p>
               </label>
@@ -293,7 +280,7 @@ export default function ObfuscateTab({
           </div>
 
           <p className="mt-4 mb-2 font-mono text-[10px] uppercase tracking-widest text-(--text-faint)">
-            payload — visible lines (any text)
+            Visible text and recipient ID
           </p>
           <div className="flex flex-col gap-2">
             {lines.map((line, i) => (
@@ -303,7 +290,7 @@ export default function ObfuscateTab({
                   onChange={(e) =>
                     setLines((prev) => prev.map((l, j) => (j === i ? e.target.value : l)))
                   }
-                  placeholder={`watermark line ${i + 1} — name, email, order id…`}
+                  placeholder={`watermark line ${i + 1}`}
                   className="min-w-0 flex-1 rounded-md border border-(--border) bg-(--input) px-2.5 py-1.5 font-mono text-[12px] text-(--text) placeholder:text-(--text-faint) focus:border-(--border-strong) focus:outline-none"
                 />
                 {lines.length > 1 && (
@@ -328,7 +315,7 @@ export default function ObfuscateTab({
             <input
               value={recipientId}
               onChange={(e) => setRecipientId(e.target.value)}
-              placeholder="recipient id for the stego layer (defaults to line 1)"
+              placeholder="recipient id"
               className="rounded-md border border-(--border) bg-(--input) px-2.5 py-1.5 font-mono text-[12px] text-(--text) placeholder:text-(--text-faint) focus:border-(--border-strong) focus:outline-none"
             />
           </div>
@@ -381,9 +368,7 @@ export default function ObfuscateTab({
             </p>
           )}
           <p className="mt-2 text-[10.5px] leading-relaxed text-(--text-faint)">
-            Absolute non-removability is impossible (analog hole, OCR re-typeset). The guarantee:
-            removal requires destroying or re-authoring the document, and surviving copies stay
-            attributable.
+            The tests cover this file and the methods listed in the report. Other editors and print workflows may give different results.
           </p>
         </div>
 

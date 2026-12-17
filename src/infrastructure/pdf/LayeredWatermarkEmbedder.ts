@@ -404,13 +404,13 @@ export class LayeredWatermarkEmbedder implements WatermarkEmbedder {
       const blocks = [...tiles, dots];
       const contentsRef = node.get(PDFName.of("Contents"));
       const lookedUp = contentsRef ? doc.context.lookup(contentsRef) : null;
-      const firstStream =
-        lookedUp instanceof PDFRawStream
-          ? lookedUp
-          : lookedUp instanceof PDFArray
-            ? (doc.context.lookup(lookedUp.asArray()[0]) as PDFRawStream | undefined)
-            : undefined;
-      const base = firstStream ? bytesToLatin1(decodePDFRawStream(firstStream).decode()) : "";
+      const streams = lookedUp instanceof PDFArray
+        ? lookedUp.asArray().map(ref => doc.context.lookup(ref))
+        : lookedUp ? [lookedUp] : [];
+      const base = streams.map(stream => {
+        if (!(stream instanceof PDFRawStream)) throw new Error("Unsupported page content stream");
+        return bytesToLatin1(decodePDFRawStream(stream).decode());
+      }).join("\n");
       const groupCount = Math.min(4, blocks.length);
       const groups: string[] = Array.from({ length: groupCount }, () => "");
       blocks.forEach((b, i) => (groups[i % groupCount] += b));

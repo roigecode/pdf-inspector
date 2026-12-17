@@ -1,17 +1,12 @@
-# pdf-inspector
+# PDF Inspector
 
-A PDF watermark **reverse-engineering lab**: decompile a PDF to its operators in real time,
-see exactly how its watermark is built, remove it — then watermark a clean document back with
-a mark engineered to survive the very attacks this tool performs.
+Explore a PDF in five layers. Select a layer to see its objects, inspect the bytes around a watermark, or compare the original and edited pages.
 
-- **Deobfuscate** — stream-decompile a PDF (operator-level), classify every watermark by
-  *how it physically exists* in the file, highlight it on the rendered pages, and strip it.
-- **Obfuscate** — embed a layered, removal-resistant watermark, then watch the tool
-  **attack itself** to prove the mark survived.
+![PDF Inspector shows a page as five separate planes. The content stream highlights the bytes for the stamp shown on the rendered page.](public/social-preview.png)
 
-Full-stack TypeScript app (Next.js 16 · React 19) with a DDD / hexagonal core. **Every PDF
-computation runs client-side** — in a Web Worker with WASM codecs — so documents never leave
-the user's machine. There is no backend, no login and no configuration: clone, install, run. The original Python prototype lives in `scripts/`.
+**Deobfuscate** opens a PDF in the map. Select findings to remove, compare both versions and download a copy. **Obfuscate** embeds a raster or vector mark and runs four checks against the result. The browser processes your files locally in a worker.
+
+[PDF standards and removal experiments](docs/pdf-structure.md) · [Testing](#testing) · [Responsible use](#responsible-use-and-liability-waiver)
 
 > **Educational and research use only.** This software is provided as is, without warranty,
 > and the author accepts no liability for any damage or misuse. Only process documents you
@@ -25,128 +20,17 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-A sample watermarked PDF is bundled ("Load sample file" in the UI).
+The first screen uses a bundled example. Drag the drawing to rotate it, adjust separation or open **HEX** to inspect bytes. The diamond identifies a finding. Select **Load sample file** to run the full workflow.
 
-The UI ships dark by default with a light/dark theme toggle in the sidebar (persisted in
-`localStorage`, no flash-of-wrong-theme).
+For a custom domain, set `SITE_URL` to the public origin at build time. On Vercel the app uses the production domain by default. GitHub controls the preview for repository links separately. Its Social preview setting accepts [the same 1280 × 640 PNG](public/social-preview.png).
 
-```bash
-npm run build        # production build (verified clean)
-npx vercel           # deploy — repo root IS the app, no config needed
-```
+## How the pipeline works
 
-## Repository layout
+The React components send local bytes through `PipelineWorkerClient` to the worker in `src/workers`. Use cases and ports live in `src/application`, with PDF.js and pdf-lib adapters in `src/infrastructure/pdf`. The worker returns progress and the final inspection report through `StreamEvent`. There are no upload endpoints.
 
-```
-src/                       # the app (frontend + client-side pipeline)
-├── domain/watermark/      # pure domain — zero framework/IO imports
-│   ├── model.ts           #   WatermarkFinding (6 classes), Removability, Quad, AttackReport…
-│   ├── events.ts          #   StreamEvent union (the worker postMessage protocol)
-│   └── ports.ts           #   PdfInspector · WatermarkRemover · WatermarkEmbedder · EventSink
-├── application/
-│   └── useCases.ts        # decompilePdf · deobfuscatePdf · obfuscatePdf (+ input validation)
-├── infrastructure/pdf/    # adapters implementing the ports (browser-native)
-│   ├── PdfJsInspector.ts        # decompiler: pdfjs operator lists + pdf-lib object walk
-│   ├── PdfLibRemover.ts         # surgical removal per watermark class
-│   ├── LayeredWatermarkEmbedder.ts  # raster-burn & vector-integrated profiles
-│   ├── contentStream.ts         # content-stream surgery / safe splicing / censuses
-│   └── pdfjsBrowser.ts          # pdfjs-in-a-worker bootstrap (OffscreenCanvas factory)
-├── workers/pipeline.worker.ts   # composition root: runs the use cases off the main thread
-├── lib/pipelineClient.ts        # main-thread worker client (runPipeline)
-├── app/ + components/ + lib/    # the UI (sidebar: Deobfuscate / Obfuscate)
-tests/
-└── e2e/ + helpers/        # Playwright e2e (prod build) + Node-side byte assertions
-scripts/
-└── test.py                # original pikepdf CLI prototype (uv run test.py …)
-```
-
-Dependencies point inward: worker → use cases → ports ← adapters. The domain has no
-idea pdfjs, pdf-lib or HTTP exist.
-
-**Real-time without a backend:** progress events stream over `postMessage` from the
-pipeline worker — the same `StreamEvent` union that used to travel as NDJSON over HTTP.
-Everything is stateless: results come back as base64 events, so there is no storage to
-provision and nothing to clean up.
-
-## The six watermark classes (and the attack each one falls to)
-
-| class | how it lives in the file | removal attack |
-|---|---|---|
-| `annotation` | `/Watermark` or `/Stamp` objects in `/Annots` | delete the object — trivial |
-| `ocg` | content gated by an optional-content "layer" (`/OC … BDC … EMC`) | cut the span, drop the layer — trivial |
-| `xobject` | reusable Form XObject painted via `Do` | delete the invocation + resource — trivial |
-| `content-stream` | operators inline in `/Contents` | pattern-match excision of `BT..ET` blocks — heuristic |
-| `raster` | burned into page pixels | image inpainting over body text — destructive |
-| `invisible-text` | render mode `3 Tr`, white-on-white, 1pt glyphs | trivial once found; gone after any re-render |
-
-Detection is structural, not keyword-only: a **repetition census** fingerprints any string
-drawn ≥4×/page (catching personalized name/email tracers no keyword list anticipates), with
-style corroboration (fill alpha `ca`, gray, rotation matrix) and a decompiled operator
-trace for every finding.
-
-## Why the sample watermark was breakable
-
-The sample's mark is a personalized tiled stamp (name + email ×20/page, 45°, gray
-`0.6 0.6 0.6`, `ca 0.3`). Six design mistakes made it trivially removable:
-
-1. **Separable operators** — each tile is a self-contained `q … BT … ET … Q` block appended
-   to the stream, never interleaved with body text → regex-level excision, zero collateral damage.
-2. **Uniform style** — same gray, same alpha, same matrix on every tile → one signature matches all.
-3. **Deterministic tiling** — identical string ~20×/page at regular offsets → the repetition
-   census fingerprints the payload without any keyword list.
-4. **Machine-readable payload** — literal `(…) Tj` strings → attacker knows exactly what to
-   match and can verify removal.
-5. **Single layer** — one content stream, no redundancy → one pass removes 100%.
-6. **No coupling to content** — tiles float over margin space → removal destroys no information.
-
-In short: it was a watermark *filed next to* the content, not *woven into* it.
-
-## The Obfuscate defense-in-depth (why ours survives)
-
-Each layer is designed to defeat a specific attack class above, and the app proves it by
-running its own inspector + remover against the output ("self-attack").
-
-**Maximum profile — raster burn (robustness ★★★★★)**
-- Every page is re-rendered to pixels with the mark composited *crossing body text* —
-  removal now requires inpainting over real glyphs, i.e. destroying the document.
-- Plus a steganographic dot grid (printer-MIC style, pale-yellow ~1px dots encoding the
-  recipient id with repetition) that survives print, scan and screenshots.
-
-**Balanced profile — vector integrated (★★★☆)**
-- Payload **fragmented** (name / email / `ref:` id chunks) so no string ever crosses the
-  ≥4×/page repetition threshold our own census keys on.
-- Tiles **woven through the content stream** — the producer's base stream is wrapped in
-  `q..Q` (so a dangling CTM/clip can't corrupt placement) and shuffled op groups are
-  placed before and after it; never one separable run.
-- Per-tile jittered angle/gray/alpha/size from a PRNG seeded by the recipient id
-  (the seed is itself forensic evidence); per-glyph `TJ` micro-kerning.
-- Keeps text selectable. Residual risk: content-aware diffing or a full refry.
-
-## The self-attack battery (4 independent families)
-
-Every obfuscation run ends with the tool attacking its own output — not just with our
-remover, but with a family per known attack class, reporting numbers rather than vibes:
-
-1. **operator excision** — our surgical remover (regex-level attack on every class)
-2. **pixel threshold filter** — the raster-class attack: light near-gray → white, scored
-   against the clean original as *mark erasure %* vs *collateral damage %*. Raster tiles
-   carry per-tile hue/alpha jitter precisely to defeat single-threshold filters.
-3. **paranoid census** — threshold-2 repetition census diffed against a clean copy:
-   what a better-equipped string attacker could locate (the vector profile honestly
-   reports `partial` here: locating fragments is not removing them)
-4. **attribution read-back** — the forensic guarantee: decode the stego dot grid from
-   the final file's pixels. Recovers the recipient id at 100% bit agreement,
-   parity-checked — proof the channel survives re-rendering, and by extension
-   print/scan/screenshot.
-
-**Honesty note:** absolute non-removability is impossible — the analog hole (screenshot,
-print+scan) and OCR re-typesetting regenerate a clean document. The meaningful guarantee:
-*removal requires destroying or re-authoring the content, and surviving copies stay
-attributable.*
-
-Key sources: Brassil et al. 1995 (line/word-shift coding) · FontCode (SIGGRAPH 2018) ·
-Li et al. 2023 (print-scan-robust PDF watermarking) · Zhao et al. NeurIPS 2024 (invisible
-marks are provably removable) · EFF printer yellow dots · Locklizard/Digify vendor practice.
+- The sample uses a uniform tiled stamp. The inspector checks text, style and repetition. A matched text block can contain other content, so review the comparison before relying on a result.
+- The vector profile preserves selectable text. The inspector can now recognize this writer's fragmented tiles and dot grid. The raster profile flattens each page into pixels and loses selectable text.
+- The four checks cover operator removal, pixel thresholding, repeated text and attribution read-back on a rendered page. They do not simulate a physical print and scan.
 
 ## Testing
 

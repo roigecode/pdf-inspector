@@ -1,6 +1,8 @@
 import type { Removability, WatermarkClass } from "@/domain/watermark/model";
 
 const CLASS_STYLES: Record<WatermarkClass, string> = {
+  artifact: "border-(--line) text-(--line)",
+  "vector-profile": "border-(--signal) text-(--signal)",
   annotation: "border-sky-400/30 bg-sky-400/10 text-sky-300",
   ocg: "border-violet-400/30 bg-violet-400/10 text-violet-300",
   xobject: "border-amber-400/30 bg-amber-400/10 text-amber-300",

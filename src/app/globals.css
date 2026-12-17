@@ -1,45 +1,56 @@
 @import "tailwindcss";
+@import "./blueprint.css";
 
-/* Semantic theme tokens. Dark is the default; :root[data-theme="light"]
-   overrides them. The pre-paint script in layout.tsx sets data-theme from
-   localStorage, and the sidebar toggle flips it. */
 :root {
-  --bg: #0a0a0f;
-  --panel: rgb(255 255 255 / 0.02);
-  --panel-strong: rgb(255 255 255 / 0.07);
-  --panel-hover: rgb(255 255 255 / 0.04);
-  --border: rgb(255 255 255 / 0.1);
-  --border-strong: rgb(255 255 255 / 0.25);
-  --text: #d4d4d8;
-  --text-dim: #a1a1aa;
-  --text-faint: #71717a;
-  --input: rgb(0 0 0 / 0.3);
-  --viewer: rgb(0 0 0 / 0.2);
-  --scrollbar: rgb(255 255 255 / 0.12);
-  --scrollbar-hover: rgb(255 255 255 / 0.22);
-  --slider-track: rgb(255 255 255 / 0.14);
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: #091810;
+  --panel-strong: #143b25;
+  --panel-hover: #102c1d;
+  --border: #204d33;
+  --border-strong: #4b9868;
+  --text: #e1ffeb;
+  --text-dim: #acdaba;
+  --text-faint: #83b497;
+  --input: #020503;
+  --viewer: #050e0a;
+  --scrollbar: #28563b;
+  --scrollbar-hover: #3d835c;
+  --slider-track: #376047;
   --page-shadow: 0 8px 40px rgb(0 0 0 / 0.55);
-
+  --line: #64efa0;
+  --signal: #c0ff80;
+  --plate: #04120b;
+  --edge: #13412b;
+  --grid: #4cf49609;
+  --grid-major: #4cf4960e;
   --background: var(--bg);
   --foreground: var(--text);
 }
 
 :root[data-theme="light"] {
-  --bg: #f4f5f7;
-  --panel: #ffffff;
-  --panel-strong: #ffffff;
-  --panel-hover: rgb(0 0 0 / 0.04);
-  --border: rgb(0 0 0 / 0.12);
-  --border-strong: rgb(0 0 0 / 0.25);
-  --text: #27272a;
-  --text-dim: #52525b;
-  --text-faint: #a1a1aa;
-  --input: #ffffff;
-  --viewer: #e4e4e7;
-  --scrollbar: rgb(0 0 0 / 0.18);
-  --scrollbar-hover: rgb(0 0 0 / 0.32);
-  --slider-track: rgb(0 0 0 / 0.16);
+  color-scheme: light;
+  --bg: #f1faf3;
+  --panel: #f8fffa;
+  --panel-strong: #c5ebd2;
+  --panel-hover: #e0f3e7;
+  --border: #a3c9ae;
+  --border-strong: #438361;
+  --text: #072315;
+  --text-dim: #1c5138;
+  --text-faint: #3f6852;
+  --input: #fff;
+  --viewer: #deede3;
+  --scrollbar: #b1d1bf;
+  --scrollbar-hover: #608f72;
+  --slider-track: #94bba4;
   --page-shadow: 0 8px 40px rgb(0 0 0 / 0.15);
+  --line: #04653b;
+  --signal: #3d6411;
+  --plate: #f4fff5;
+  --edge: #b1e7c6;
+  --grid: #19674613;
+  --grid-major: #19674618;
 }
 
 @theme inline {
@@ -56,7 +67,7 @@ body {
 }
 
 ::selection {
-  background: rgba(244, 63, 94, 0.35);
+  background: var(--panel-strong);
 }
 
 /* Thin, lab-instrument scrollbars */
@@ -81,15 +92,15 @@ body {
 
 /* Highlight box drawn over a watermark quad on a rendered page */
 .watermark-highlight {
-  background-color: rgba(244, 63, 94, 0.1);
+  background-color: rgba(0, 119, 70, 0.1);
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(244, 63, 94, 0.16) 0px,
-    rgba(244, 63, 94, 0.16) 1px,
+    rgba(0, 119, 70, 0.16) 0px,
+    rgba(0, 119, 70, 0.16) 1px,
     transparent 1px,
     transparent 6px
   );
-  border: 1px solid rgba(244, 63, 94, 0.55);
+  border: 1px solid rgba(0, 119, 70, 0.55);
   border-radius: 1px;
   pointer-events: none;
 }
@@ -124,7 +135,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: #e4e4e7;
+  background: var(--line);
   border: 2px solid var(--bg);
   box-shadow: 0 0 0 1px var(--border-strong);
   cursor: pointer;
@@ -133,7 +144,7 @@ input[type="range"]::-moz-range-thumb {
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: #e4e4e7;
+  background: var(--line);
   border: 2px solid var(--bg);
   box-shadow: 0 0 0 1px var(--border-strong);
   cursor: pointer;
@@ -147,38 +158,10 @@ details > summary::-webkit-details-marker {
   display: none;
 }
 
-/* subtle clockwise glowing neon border (payload inputs) */
-@property --neon-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
+.neon-border:focus-within {
+  outline: 1px solid var(--line);
 }
-.neon-border {
-  position: relative;
-  border-radius: 0.375rem;
-}
-.neon-border::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: conic-gradient(
-    from var(--neon-angle),
-    transparent 0deg,
-    rgba(52, 211, 153, 0.55) 45deg,
-    transparent 100deg
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  animation: neon-spin 5s linear infinite;
-  pointer-events: none;
-  z-index: 1;
-}
-@keyframes neon-spin {
-  to {
-    --neon-angle: 360deg;
-  }
-}
+
+button:not(:disabled), [role="button"] { cursor: pointer; }
+button:disabled { opacity: .5; }
+:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }

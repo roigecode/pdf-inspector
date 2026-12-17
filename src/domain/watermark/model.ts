@@ -8,6 +8,8 @@
  */
 
 export type WatermarkClass =
+  | "artifact" // pagination artifact explicitly tagged /Watermark
+  | "vector-profile" // this app’s fragmented tiles and vector dots
   | "annotation" // /Watermark or /Stamp entries in a page's /Annots
   | "ocg" // content gated behind an Optional Content Group ("layer")
   | "xobject" // a reusable Form XObject painted via a Do operator
@@ -95,7 +97,40 @@ export interface DocumentInfo {
   ocgLayers: number;
 }
 
+export interface StreamSample {
+  ref: string;
+  filter: string;
+  decoded: boolean;
+  length: number;
+  start: number;
+  bytes: Uint8Array;
+  /** Half-open byte range of a matching text operator in this decoded stream. */
+  match?: { start: number; end: number; payload: string; kind?: "artifact" | "vector-profile" };
+  artifacts: number;
+  vector?: { tiles: number; dots: number };
+}
+
+export interface PageStructure {
+  ref: string;
+  parent?: string;
+  dictionary: string;
+  resources: string;
+  fonts: string[];
+  objects: string[];
+  annotations: number;
+  operators: number;
+  invisibleText: boolean;
+  streamCount: number;
+  stream?: StreamSample;
+}
+
 export interface AnalysisReport {
+  structure: {
+    root: string;
+    objects: number;
+    watermarkId?: string;
+    pages: PageStructure[];
+  };
   document: DocumentInfo;
   watermarks: WatermarkFinding[];
   activeContent: ActiveContentFinding[];

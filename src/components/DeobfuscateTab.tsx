@@ -17,7 +17,7 @@ import DecompilerFeed from "./decompiler/DecompilerFeed";
 import VSplitter from "./VSplitter";
 import HSplitter from "./HSplitter";
 import FindingsPanel from "./FindingsPanel";
-import FieldGuide from "./FieldGuide";
+import Blueprint from "./blueprint/Blueprint";
 import { ClassBadge } from "./badges";
 
 interface LoadedFile {
@@ -32,13 +32,15 @@ interface ResultFile {
   stats: Record<string, string | number>;
 }
 
-type ViewMode = "original" | "cleaned" | "side";
+type ViewMode = "map" | "original" | "cleaned" | "side";
 
 export default function DeobfuscateTab({
+  active,
   panelWidth,
   onPanelWidth,
   panelDefaultWidth,
 }: {
+  active: boolean;
   panelWidth: number;
   onPanelWidth: (w: number) => void;
   panelDefaultWidth: number;
@@ -51,7 +53,7 @@ export default function DeobfuscateTab({
   const [selected, setSelected] = useState<string[]>([]); // finding ids
   const [sanitize, setSanitize] = useState(true);
   const [result, setResult] = useState<ResultFile | null>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>("original");
+  const [viewMode, setViewMode] = useState<ViewMode>("map");
   const [findingsH, setFindingsH] = useState(280);
 
   const runIdRef = useRef(0);
@@ -119,7 +121,7 @@ export default function DeobfuscateTab({
           .filter(
             (w) =>
               w.removability !== "not-removable" &&
-              (w.confidence === "certain" || w.confidence === "high" || !w.payload),
+              w.class !== "ocg" && (w.confidence === "certain" || w.confidence === "high"),
           )
           .map((w) => w.id);
         setSelected(defaults);
@@ -154,7 +156,7 @@ export default function DeobfuscateTab({
       setFindings({});
       setReport(null);
       setResult(null);
-      setViewMode("original");
+      setViewMode("map");
     }
     setBusy(true);
     try {
@@ -178,12 +180,6 @@ export default function DeobfuscateTab({
     startFile(f.name, new Uint8Array(await f.arrayBuffer()));
   };
 
-  const onSample = async () => {
-    const res = await fetch("/sample-watermarked.pdf", { cache: "no-store" });
-    if (!res.ok) return;
-    startFile("sample-watermarked.pdf", new Uint8Array(await res.arrayBuffer()));
-  };
-
   const removeWatermarks = () => {
     if (!file || !report) return;
     const chosen = report.watermarks.filter((w) => selected.includes(w.id));
@@ -202,36 +198,27 @@ export default function DeobfuscateTab({
   }, [report]);
 
   if (!file) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-8 overflow-y-auto p-8">
-        <Dropzone
-          title="Drop a PDF to decompile it"
-          subtitle="The file is decompiled operator by operator, live. Watermarks are classified, their payloads extracted, their exact PDF operators shown as evidence."
-          onFile={onFile}
-          onSample={onSample}
-        />
-        <div className="w-full max-w-xl">
-          <FieldGuide />
-        </div>
-      </div>
-    );
+    return active ? (
+      <Dropzone title="Drop a PDF to decompile it" sample="sample-watermarked.pdf" onFile={onFile} onSample={startFile} />
+    ) : null;
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1">
+    <div className="workbench flex min-h-0 min-w-0 flex-1">
       {/* left: page viewer */}
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 border-b border-(--border) px-4 py-2">
+        <div className="file-bar flex items-center gap-3 border-b border-(--border) px-4 py-2">
           <span className="min-w-0 truncate font-mono text-[12px] text-(--text)">{file.name}</span>
           <span className="shrink-0 font-mono text-[10px] text-(--text-faint)">
             {formatBytes(file.bytes.length)}
           </span>
           <div className="ml-auto flex items-center gap-2">
-            {result && (
+            {report && (
               <div className="flex rounded-md border border-(--border) font-mono text-[10px]">
-                {(["original", "cleaned", "side"] as ViewMode[]).map((m) => (
+                {((result ? ["map", "original", "cleaned", "side"] : ["map", "original"]) as ViewMode[]).map((m) => (
                   <button
                     key={m}
+                    aria-pressed={viewMode === m}
                     onClick={() => setViewMode(m)}
                     className={`px-2.5 py-1 capitalize transition-colors ${
                       viewMode === m
@@ -239,7 +226,7 @@ export default function DeobfuscateTab({
                         : "text-(--text-faint) hover:text-(--text)"
                     }`}
                   >
-                    {m === "side" ? "side by side" : m}
+                    {m === "side" ? "compare" : m}
                   </button>
                 ))}
               </div>
@@ -263,7 +250,8 @@ export default function DeobfuscateTab({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto bg-(--viewer)">
-          {viewMode === "original" && <PdfViewer bytes={file.bytes} overlays={overlays} />}
+          {viewMode === "map" && report && <Blueprint report={report} bytes={file.bytes}/>}
+          {(viewMode === "original" || !report) && <PdfViewer bytes={file.bytes} overlays={overlays} />}
           {viewMode === "cleaned" && result && <PdfViewer bytes={result.bytes} />}
           {viewMode === "side" && result && (
             <div className="grid grid-cols-2 gap-px bg-(--border)">
@@ -287,7 +275,7 @@ export default function DeobfuscateTab({
       {/* right: feed + findings + actions */}
       <VSplitter width={panelWidth} defaultWidth={panelDefaultWidth} onWidth={onPanelWidth} side="right" min={320} max={720} />
       <aside className="flex shrink-0 flex-col border-l border-(--border)" style={{ width: panelWidth }}>
-        {result && viewMode !== "original" ? (
+        {result && (viewMode === "side" || viewMode === "cleaned") ? (
           /* focus state: the clean file exists — the only job left is downloading it */
           <div className="flex flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-full border border-green-400/40 bg-green-400/10 text-2xl text-green-300">
@@ -312,7 +300,7 @@ export default function DeobfuscateTab({
               {result.fileName}
             </p>
             <button
-              onClick={() => setViewMode("original")}
+              onClick={() => setViewMode("map")}
               className="mt-2 font-mono text-[11px] text-(--text-faint) underline-offset-2 hover:text-(--text) hover:underline"
             >
               ← back to analysis
@@ -331,7 +319,7 @@ export default function DeobfuscateTab({
 
             <div className="min-h-0 flex-1">
               <DecompilerFeed
-                    items={feed}
+                items={feed}
                 live={busy}
                 onDownload={
                   result
@@ -409,9 +397,7 @@ export default function DeobfuscateTab({
           </div>
         )}
 
-        <div className="border-t border-(--border) p-2">
-          <FieldGuide />
-        </div>
+
           </>
         )}
       </aside>

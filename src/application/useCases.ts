@@ -55,12 +55,9 @@ export async function deobfuscatePdf(
     sink.emit({ type: "status", stage: "remove", message: "Nothing operator-removable found — nothing to do." });
   }
 
-  const payloads =
-    input.payloads && input.payloads.length > 0
-      ? input.payloads
-      : report.watermarks
-          .filter((w) => (w.confidence === "certain" || w.confidence === "high") && w.payload)
-          .map((w) => w.payload!);
+  const payloads = input.payloads ?? report.watermarks
+    .filter((w) => (w.confidence === "certain" || w.confidence === "high") && w.payload)
+    .map((w) => w.payload!);
 
   sink.emit({
     type: "status",
@@ -104,6 +101,7 @@ export async function obfuscatePdf(
   sink.emit({ type: "status", stage: "attack", message: "Self-attack: running our decompiler against the watermarked file…" });
   const silent: EventSink = { emit: () => {} };
   const attackReport = await inspector.inspect(outBytes, "watermarked.pdf", silent);
+  sink.emit({ type: "report", report: attackReport });
   const detected = attackReport.watermarks.map((w) => ({
     class: w.class,
     summary: w.summary,
@@ -122,8 +120,8 @@ export async function obfuscatePdf(
   const defeated = attempts.some((a) => a.outcome === "defeated");
   const survived = !defeated;
   const verdict = survived
-    ? "All four attack families resisted. Residual removal paths: image inpainting (destroys body text), OCR re-typesetting (re-authors the document), or photographing the screen — the attribution layer survives all three."
-    : `Defeated by: ${attempts.filter((a) => a.outcome === "defeated").map((a) => a.name).join(", ")} — raise opacity/density so the mark shares pixels with body text, and prefer the raster profile.`;
+    ? "No test reported a defeat. Printing, scanning and other editing methods remain untested."
+    : `Defeated by: ${attempts.filter((a) => a.outcome === "defeated").map((a) => a.name).join(", ")}. Review the test details before distributing the file.`;
 
   sink.emit({
     type: "attack",
@@ -167,8 +165,8 @@ export function parseObfuscationSpec(raw: unknown): ObfuscationSpec {
 
 /** Parse watermark-class selections from untrusted JSON. */
 export function parseClasses(raw: unknown): WatermarkClass[] {
-  const valid: WatermarkClass[] = ["annotation", "ocg", "xobject", "content-stream", "raster", "invisible-text"];
-  if (!Array.isArray(raw)) return ["annotation", "ocg", "xobject", "content-stream"];
+  const valid: WatermarkClass[] = ["artifact", "vector-profile", "annotation", "ocg", "xobject", "content-stream", "raster", "invisible-text"];
+  if (!Array.isArray(raw)) return ["annotation", "artifact", "vector-profile", "xobject", "content-stream"];
   return raw.filter((c): c is WatermarkClass => valid.includes(c as WatermarkClass));
 }
 

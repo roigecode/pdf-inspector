@@ -22,6 +22,7 @@ import {
 } from "pdf-lib";
 import type { EventSink, WatermarkRemover } from "@/application/ports";
 import type { RemovalSummary, WatermarkClass } from "@/domain/watermark/model";
+import { markedSpans, vectorEnvelope } from "./markedContent";
 import { asPDFDict } from "./pdfObjects";
 import { bytesToLatin1, latin1ToBytes } from "./contentStream";
 import { PdfTextDecoder, decodedBlockText } from "./toUnicode";
@@ -45,6 +46,10 @@ export class PdfLibRemover implements WatermarkRemover {
     const killSet = new Set(payloads.filter((p) => p.trim().length > 0));
     const pageStreams = doc.getPages().map((page) => this.contentStreams(doc, page.node));
 
+    const vectorProfile = classes.includes("vector-profile") &&
+      doc.getCreator() === "pdf-inspector (vector profile)" &&
+      doc.getProducer() === "pdf-inspector layered watermark";
+
     for (let p = 0; p < doc.getPageCount(); p++) {
       const page = doc.getPage(p);
       const pageNo = p + 1;
@@ -53,13 +58,38 @@ export class PdfLibRemover implements WatermarkRemover {
         perClass.annotation = (perClass.annotation ?? 0) + this.dropAnnotations(page.node);
       }
 
-      if (classes.includes("ocg")) {
-        const cut = this.stripOcgSpans(doc, page.node, pageStreams[p]);
-        if (cut > 0) perClass.ocg = (perClass.ocg ?? 0) + cut;
+      const resources = page.node.Resources();
+      const streams = pageStreams[p];
+      if (vectorProfile || classes.includes("artifact") || classes.includes("ocg")) {
+        for (const [i, stream] of streams.entries()) {
+          const text = this.decode(stream);
+          if (!text) continue;
+          const envelope = vectorProfile ? vectorEnvelope(text, p) : undefined;
+          let body = envelope?.base ?? text;
+          if (envelope) {
+            perClass["vector-profile"] = (perClass["vector-profile"] ?? 0) + 1;
+          }
+          const spans = markedSpans(body, resources).filter(s => classes.includes(s.kind));
+          let cursor = 0;
+          let out = "";
+          for (const span of spans) {
+            if (span.start < cursor) continue;
+            out += body.slice(cursor, span.start) + "\n";
+            cursor = span.end;
+            perClass[span.kind] = (perClass[span.kind] ?? 0) + 1;
+          }
+          body = out + body.slice(cursor);
+          if (body !== text) {
+            const updated = doc.context.flateStream(latin1ToBytes(body));
+            const ref = doc.context.getObjectRef(stream);
+            if (ref) doc.context.assign(ref, updated);
+            else this.rewrite(doc, page.node, stream, body);
+            streams[i] = updated;
+          }
+        }
       }
 
       if (killSet.size > 0 && classes.includes("content-stream")) {
-        const resources = page.node.lookupMaybe(PDFName.of("Resources"), PDFDict);
         const res = this.excisePayloadBlocks(doc, page.node, pageStreams[p], resources, decoder, killSet);
         if (res.removed > 0) {
           perClass["content-stream"] = (perClass["content-stream"] ?? 0) + res.removed;
@@ -67,6 +97,11 @@ export class PdfLibRemover implements WatermarkRemover {
           sink.emit({ type: "status", stage: "remove", message: `page ${pageNo}: excised ${res.removed} payload block(s)` });
         }
       }
+    }
+
+    if (perClass["vector-profile"] === doc.getPageCount()) {
+      const info = asPDFDict(doc.context.lookup(doc.context.trailerInfo.Info));
+      info?.delete(PDFName.of("WatermarkID"));
     }
 
     // Form XObjects holding selected payloads — the classic vendor stamp case:
@@ -284,36 +319,6 @@ export class PdfLibRemover implements WatermarkRemover {
       pageNode.set(PDFName.of("Annots"), next);
     }
     return dropped;
-  }
-
-  /** Cut /OC … BDC … EMC spans with balanced marked-content nesting. */
-  private stripOcgSpans(doc: PDFDocument, pageNode: PDFDict, streams: PDFRawStream[]): number {
-    let count = 0;
-    for (const stream of streams) {
-      const data = this.decode(stream);
-      if (!data || !data.includes("BDC")) continue;
-      let out = "";
-      let last = 0;
-      let skipDepth = 0;
-      const re = /(\/OC[^B]*BDC)|(\bBDC\b)|(\bBMC\b)|(\bEMC\b)/g;
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(data))) {
-        const tok = m[0];
-        if (skipDepth === 0) out += data.slice(last, m.index);
-        if (tok.startsWith("/OC") && tok.endsWith("BDC")) {
-          if (skipDepth === 0) count++;
-          skipDepth++;
-        } else if (tok.endsWith("BDC") || tok === "BMC") {
-          if (skipDepth > 0) skipDepth++;
-        } else if (tok === "EMC") {
-          if (skipDepth > 0) skipDepth--;
-        }
-        last = m.index + tok.length;
-      }
-      out += data.slice(last);
-      if (out !== data) this.rewrite(doc, pageNode, stream, out);
-    }
-    return count;
   }
 
   private sanitize(doc: PDFDocument, out: Record<string, number>): void {

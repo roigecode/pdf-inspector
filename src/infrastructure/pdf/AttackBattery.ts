@@ -152,7 +152,7 @@ export async function attributionReadBack(marked: Uint8Array, recipientId: strin
     target: "steganographic dot grid",
     outcome: match ? "verified" : "partial",
     detail: match
-      ? `recipient id recovered intact from page pixels: "${id}" (${pct}% bit agreement, parity ok) — attribution survives re-rendering, print and scan`
+      ? `recipient id recovered intact from page pixels: "${id}" (${pct}% bit agreement, parity ok) on the rendered page`
       : `recovered "${id}" (${pct}% bit agreement, parity ${parityOk ? "ok" : "mismatch"}) — increase dot contrast for tougher channels`,
   };
 }
